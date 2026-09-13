@@ -17,6 +17,13 @@ class LectureService:
         return self.repo.save('lecture', {'id': uuid4().hex, 'title': title, 'course': course, 'source': source,
             'demo': demo, 'status': 'QUEUED', 'progress': 'Đang chờ xử lý', 'segments': [], 'created_at': now(), 'error': None})
 
+    def playback_file(self, identifier: str, root: Path) -> Path:
+        lecture = self.repo.get('lecture', identifier)
+        source = root / 'media' / lecture['id'] / lecture.get('media_name', 'missing')
+        if not source.is_file():
+            raise KeyError('Không có bản ghi âm.')
+        return self.media.prepare_playback(source)
+
     async def accept_upload(self, root: Path, title: str, course: str, source: str, suffix: str,
                             chunks: AsyncIterator[bytes]) -> tuple[dict, Path]:
         if suffix not in ('.mp3','.mp4','.webm','.wav','.m4a'):
@@ -62,6 +69,9 @@ class LectureService:
             if lecture['demo']:
                 segments = MockSpeechToText().transcribe()
             else:
+                lecture['progress'] = 'Chuẩn bị audio phát lại có thời lượng đầy đủ'
+                self.repo.save('lecture', lecture)
+                self.media.prepare_playback(path)
                 chunks = self.media.chunks(path)
                 segments = []
                 for i, chunk in enumerate(chunks):

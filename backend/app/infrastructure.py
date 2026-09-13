@@ -2,11 +2,34 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from threading import RLock
 import httpx
 import imageio_ffmpeg
 from .domain import Segment, Question, QuestionSet
 
 class MediaProcessor:
+    def __init__(self):
+        self.playback_lock = RLock()
+
+    def prepare_playback(self, source: Path) -> Path:
+        # MediaRecorder WebM may have no duration/cues. Finalize a seekable
+        # audio-only MP4 without changing the original used for transcription.
+        target = source.parent / 'playback.m4a'
+        with self.playback_lock:
+            if target.is_file() and target.stat().st_size > 0:
+                return target
+            temporary = source.parent / 'playback.pending.m4a'
+            try:
+                result = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-i', str(source),
+                    '-map', '0:a:0', '-vn', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', str(temporary)],
+                    capture_output=True, timeout=300, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                if result.returncode or not temporary.is_file() or not temporary.stat().st_size:
+                    raise ValueError('Không tạo được audio phát lại. File gốc vẫn được giữ nguyên.')
+                temporary.replace(target)
+                return target
+            finally:
+                temporary.unlink(missing_ok=True)
+
     def chunks(self, source: Path) -> list[Path]:
         folder = source.parent / 'chunks'
         folder.mkdir(exist_ok=True)
