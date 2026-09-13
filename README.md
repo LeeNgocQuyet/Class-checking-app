@@ -1,0 +1,90 @@
+# LectureFlow
+
+Hệ thống hỗ trợ giảng viên chuyển nội dung bài giảng thành câu hỏi có nguồn, kiểm duyệt và gửi sang portal demo.
+
+## Chạy trên Windows
+
+Yêu cầu Node.js 20.9+ và Python 3.11+. Môi trường hiện tại đã dùng Node 24 / Python 3.14.
+
+```powershell
+cd C:\project\duan
+.\setup.ps1
+.\start-demo.ps1
+```
+
+Mở http://127.0.0.1:3000. Portal: http://127.0.0.1:3000/portal. API docs: http://127.0.0.1:8000/docs.
+Nếu chính sách PowerShell chặn script, chạy riêng hai terminal:
+
+```powershell
+cd C:\project\duan\backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+```powershell
+cd C:\project\duan\frontend
+npm.cmd run dev
+```
+
+## Cấu hình AI thật
+
+Sao chép `backend/.env.example` thành `backend/.env` nếu chưa có. Nhập `GROQ_API_KEY` và `GEMINI_API_KEY` trên máy, rồi khởi động lại backend. Không đưa key vào frontend hoặc commit.
+
+- Groq key: https://console.groq.com/keys — Whisper large v3, giữ nguyên tiếng Việt/Anh, trả timestamp.
+- Gemini key: https://aistudio.google.com/api-keys — chọn model có free quota trong tài khoản.
+- `GEMINI_MODEL` mặc định `gemini-2.5-flash`, có thể đổi theo quyền truy cập thực tế. Không đảm bảo quota, cần thử một bài ngắn trước demo.
+- Không cần bật billing để thử model có free tier. Dữ liệu free tier Gemini có thể dùng cải thiện sản phẩm; chỉ dùng nội dung được phép gửi đến nhà cung cấp.
+
+Khi thiếu key hoặc hết quota, ứng dụng hiển thị lỗi và cho thử lại. Không âm thầm tạo kết quả mẫu từ file thật.
+
+## Demo không cần key
+
+1. Chọn **Khám phá bài mẫu**. Đây là transcript và câu hỏi cố định về HTTP, luôn có nhãn minh họa.
+2. Chọn **Tạo 5 câu hỏi**.
+3. Đối chiếu transcript, chỉnh câu hỏi/đáp án/lời giải/độ khó/nguồn, thêm hoặc xóa câu.
+4. Lưu, bắt đầu duyệt, phê duyệt, xuất bản.
+5. Mở portal để thấy bộ câu hỏi được nhận qua HTTP. Portal là màn hình quản trị, có đáp án; không phải giao diện làm bài của sinh viên.
+
+## Thu Google Meet trên Chrome
+
+1. Mở Meet trong một tab Chrome; thông báo cho người tham gia rằng sẽ thu bài giảng.
+2. Mở LectureFlow trong tab khác, chọn **Thu từ Google Meet**.
+3. Chọn tab Meet và bật **Share tab audio / Chia sẻ âm thanh tab**.
+4. Cho phép microphone nếu chọn thu thêm giọng giảng viên. Dùng tai nghe hạn chế tiếng vọng.
+5. Bấm **Dừng và xử lý**. Audio WebM được gửi lên backend; có liên kết tải bản ghi dự phòng nếu upload lỗi.
+
+Bản đầu xử lý sau khi dừng, không tạo transcript trực tiếp trong lúc thu. Tối đa 10 phút mỗi lần thu; upload tối đa 250 MB. Có thể tải MP3/MP4/WAV/M4A/WebM thay thế. Chỉ chọn microphone nếu muốn ghi nó; tắt checkbox không ảnh hưởng mic đang dùng trong Meet.
+
+## Kiến trúc và trạng thái
+
+`frontend/features/lecture` quản lý capture; `frontend/features/quiz` quản lý kiểm duyệt. Next.js proxy `/api` đến FastAPI, không chứa key.
+
+`backend/app/domain.py`: Pydantic models và Protocol cho STT, QuizGenerator, LearningPlatformGateway.
+`services.py`: orchestration, revision, source validation, approval, publication.
+`repositories.py`: SQLite persistence. `infrastructure.py`: FFmpeg, Groq, Gemini, HTTP adapter và fixture providers.
+`main.py`: cấu hình ứng dụng và API endpoints.
+
+Media → FFmpeg (mono 16 kHz, đoạn khoảng 90 giây) → Groq transcript có offset → Gemini JSON có source IDs → validation → review → approve → HTTP portal.
+
+Quiz: DRAFT → UNDER_REVIEW → APPROVED → PUBLISHED → CLOSED. Reject trả về DRAFT. Sửa nội dung tăng revision, xóa approval và về UNDER_REVIEW. Quiz đã publish không cho sửa. Trạng thái sync độc lập: NOT_SYNCED / SYNCING / SYNCED / FAILED. Idempotency portal theo quiz ID + revision, retry sau mất response không tạo trùng.
+
+SQLite lưu trong `backend/data/lectureflow.sqlite`, bản ghi ở `backend/data/media`. Dữ liệu vẫn còn sau restart. Các job bị ngắt khi restart chuyển sang lỗi có thể thử lại.
+
+## Kiểm tra
+
+```powershell
+cd C:\project\duan\backend
+..\.venv\Scripts\python.exe -m pytest tests -q
+cd ..\frontend
+npm.cmd run build
+```
+
+## Giới hạn đã biết
+
+- Một tiến trình backend, một giảng viên, chưa đăng nhập. Chỉ bind localhost; chưa sẵn sàng public.
+- BackgroundTasks + SQLite phù hợp demo, chưa có durable queue hoặc nhiều worker.
+- Source ID hợp lệ không chứng minh ngữ nghĩa câu hỏi đúng; giảng viên phải kiểm tra.
+- Chunk audio 90 giây chưa có overlap, câu nói tại ranh giới có thể bị cắt. Chưa diarization, PDF/slide, analytics hoặc lịch sinh quiz.
+- Portal mô phỏng cùng backend nhưng giao tiếp qua HTTP và interface riêng. Đóng quiz là trạng thái nội bộ, chưa đồng bộ đóng sang portal.
+- Capture cần kiểm tra trực tiếp trên Chrome với quyền chia sẻ âm thanh/microphone. AI thật cần key và quota; các test tự động không chứng minh chất lượng STT/LLM.
+
+Xem `docs/DEMO.md` để chuẩn bị buổi trình diễn.

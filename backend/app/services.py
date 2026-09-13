@@ -1,0 +1,179 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+from pathlib import Path
+from collections.abc import AsyncIterator
+from .domain import Question, Segment, SpeechToTextProvider, QuizGenerator, LearningPlatformGateway, validate_sources
+from .repositories import Repository
+from .infrastructure import MediaProcessor, MockSpeechToText, MockQuizGenerator
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+class LectureService:
+    def __init__(self, repo: Repository, media: MediaProcessor, stt: SpeechToTextProvider):
+        self.repo, self.media, self.stt = repo, media, stt
+
+    def create(self, title: str, course: str, source: str, demo: bool = False) -> dict:
+        return self.repo.save('lecture', {'id': uuid4().hex, 'title': title, 'course': course, 'source': source,
+            'demo': demo, 'status': 'QUEUED', 'progress': 'Đang chờ xử lý', 'segments': [], 'created_at': now(), 'error': None})
+
+    async def accept_upload(self, root: Path, title: str, course: str, source: str, suffix: str,
+                            chunks: AsyncIterator[bytes]) -> tuple[dict, Path]:
+        if suffix not in ('.mp3','.mp4','.webm','.wav','.m4a'):
+            raise ValueError('Chọn file MP3, MP4, WebM, WAV hoặc M4A.')
+        lecture = self.create(title, course, 'Google Meet / Chrome' if source == 'meeting' else 'Tải lên')
+        folder = root / 'media' / lecture['id']
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / ('original' + suffix)
+        size = 0
+        try:
+            with path.open('wb') as output:
+                async for chunk in chunks:
+                    size += len(chunk)
+                    if size > 250*1024*1024:
+                        raise ValueError('File vượt giới hạn demo 250 MB.')
+                    output.write(chunk)
+            if not size:
+                raise ValueError('File trống.')
+        except Exception as exc:
+            path.unlink(missing_ok=True)
+            lecture.update(status='FAILED', error=str(exc) if isinstance(exc,ValueError) else 'Upload không hoàn tất. Hãy thử lại.')
+            self.repo.save('lecture', lecture)
+            raise ValueError(lecture['error']) from exc
+        lecture['media_name'] = path.name
+        return self.repo.save('lecture', lecture), path
+
+    def retry(self, identifier: str, root: Path) -> tuple[dict, Path]:
+        with self.repo.lock:
+            lecture = self.repo.get('lecture', identifier)
+            if lecture['status'] != 'FAILED':
+                raise ValueError('Chỉ thử lại bài giảng xử lý thất bại.')
+            path = root / 'media' / identifier / lecture.get('media_name','missing')
+            if not lecture['demo'] and not path.is_file():
+                raise ValueError('Không còn file gốc. Hãy tải lên lại.')
+            lecture.update(status='QUEUED', error=None)
+            return self.repo.save('lecture', lecture), path
+
+    def process(self, identifier: str, path: Path | None):
+        lecture = self.repo.get('lecture', identifier)
+        try:
+            lecture.update(status='PROCESSING', error=None, progress='Chuẩn hóa âm thanh')
+            self.repo.save('lecture', lecture)
+            if lecture['demo']:
+                segments = MockSpeechToText().transcribe()
+            else:
+                chunks = self.media.chunks(path)
+                segments = []
+                for i, chunk in enumerate(chunks):
+                    lecture['progress'] = f'Nhận dạng giọng nói: đoạn {i+1}/{len(chunks)}'
+                    self.repo.save('lecture', lecture)
+                    segments.extend(self.stt.transcribe(chunk, i*90))
+            if not segments:
+                raise ValueError('Không nhận dạng được lời nói. Hãy kiểm tra âm thanh bản ghi.')
+            lecture.update(segments=[s.model_dump() for s in segments], status='READY', progress='Transcript sẵn sàng')
+        except Exception as exc:
+            lecture.update(status='FAILED', error=str(exc) if isinstance(exc, ValueError) else 'Xử lý âm thanh thất bại hoặc quá thời gian. Hãy thử lại.')
+        self.repo.save('lecture', lecture)
+
+class QuizService:
+    def __init__(self, repo: Repository, generator: QuizGenerator, gateway: LearningPlatformGateway):
+        self.repo, self.generator, self.gateway = repo, generator, gateway
+
+    def start(self, lecture_id: str) -> dict:
+        with self.repo.lock:
+            lecture = self.repo.get('lecture', lecture_id)
+            if lecture['status'] != 'READY':
+                raise ValueError('Cần transcript sẵn sàng trước khi sinh câu hỏi.')
+            existing = [q for q in self.repo.list('quiz') if q['lecture_id'] == lecture_id]
+            if existing:
+                quiz = existing[0]
+                if quiz['status'] == 'GENERATION_FAILED':
+                    quiz.update(status='GENERATING', error=None)
+                    return self.repo.save('quiz', quiz)
+                return quiz
+            return self.repo.save('quiz', {'id': uuid4().hex, 'lecture_id': lecture_id, 'title': lecture['title'],
+                'course': lecture['course'], 'demo': lecture['demo'], 'status': 'GENERATING', 'revision': 1,
+                'approved_revision': None, 'questions': [], 'sync_status': 'NOT_SYNCED', 'external_id': None,
+                'error': None, 'created_at': now()})
+
+    def generate(self, identifier: str):
+        # Single-process worker; only one generation may run for a quiz.
+        with self.repo.lock:
+            quiz = self.repo.get('quiz', identifier)
+            if quiz['status'] != 'GENERATING':
+                return
+            quiz['status'] = 'PROCESSING_AI'
+            self.repo.save('quiz', quiz)
+        try:
+            lecture = self.repo.get('lecture', quiz['lecture_id'])
+            provider = MockQuizGenerator() if lecture['demo'] else self.generator
+            questions = provider.generate([Segment(**s) for s in lecture['segments']])
+            validate_sources(questions, lecture['segments'])
+            quiz.update(questions=[q.model_dump() for q in questions], status='DRAFT')
+        except Exception as exc:
+            quiz.update(status='GENERATION_FAILED', error=str(exc) if isinstance(exc, ValueError) else 'Không kết nối được AI. Hãy thử lại.')
+        self.repo.save('quiz', quiz)
+
+    def edit(self, identifier: str, questions: list[Question], revision: int) -> dict:
+        with self.repo.lock:
+            quiz = self.repo.get('quiz', identifier)
+            self.check_revision(quiz, revision)
+            if quiz['status'] not in ('DRAFT', 'UNDER_REVIEW', 'APPROVED') or quiz['sync_status'] == 'SYNCING':
+                raise ValueError('Không thể sửa quiz đang xử lý hoặc đã xuất bản.')
+            validate_sources(questions, self.repo.get('lecture', quiz['lecture_id'])['segments'])
+            quiz.update(questions=[q.model_dump() for q in questions], revision=revision+1,
+                approved_revision=None, status='UNDER_REVIEW', sync_status='NOT_SYNCED', error=None)
+            return self.repo.save('quiz', quiz)
+
+    def transition(self, identifier: str, action: str, revision: int) -> dict:
+        with self.repo.lock:
+            quiz = self.repo.get('quiz', identifier)
+            self.check_revision(quiz, revision)
+            target = {('DRAFT','review'): 'UNDER_REVIEW', ('UNDER_REVIEW','approve'): 'APPROVED',
+                ('UNDER_REVIEW','reject'): 'DRAFT', ('PUBLISHED','close'): 'CLOSED'}.get((quiz['status'],action))
+            if not target:
+                raise ValueError('Chuyển trạng thái không hợp lệ.')
+            if target == 'APPROVED':
+                if not quiz['questions']:
+                    raise ValueError('Quiz phải có ít nhất một câu hỏi.')
+                validate_sources([Question(**q) for q in quiz['questions']], self.repo.get('lecture', quiz['lecture_id'])['segments'])
+                quiz['approved_revision'] = revision
+            quiz['status'] = target
+            quiz['revision'] += 1
+            if target == 'APPROVED':
+                quiz['approved_revision'] = quiz['revision']
+            return self.repo.save('quiz', quiz)
+
+    def publish(self, identifier: str, revision: int) -> dict:
+        with self.repo.lock:
+            quiz = self.repo.get('quiz', identifier)
+            self.check_revision(quiz, revision)
+            if quiz['status'] == 'PUBLISHED':
+                return quiz
+            if quiz['status'] != 'APPROVED' or quiz['approved_revision'] != revision:
+                raise ValueError('Chỉ được xuất bản phiên bản đã phê duyệt.')
+            if quiz['sync_status'] == 'SYNCING':
+                raise ValueError('Quiz đang được gửi sang portal.')
+            quiz.update(sync_status='SYNCING', error=None)
+            self.repo.save('quiz', quiz)
+        try:
+            external_id = self.gateway.publish(quiz)
+            quiz.update(status='PUBLISHED', sync_status='SYNCED', external_id=external_id)
+        except Exception:
+            quiz.update(sync_status='FAILED', error='Chưa gửi được sang portal. Có thể thử xuất bản lại an toàn.')
+        return self.repo.save('quiz', quiz)
+
+    @staticmethod
+    def check_revision(quiz: dict, revision: int):
+        if quiz['revision'] != revision:
+            raise ValueError('Dữ liệu đã thay đổi. Hãy tải lại trước khi tiếp tục.')
+
+class DemoPortalService:
+    def __init__(self, repo: Repository):
+        self.repo = repo
+
+    def receive(self, quiz: dict) -> dict:
+        if quiz.get('status') != 'APPROVED' or quiz.get('approved_revision') != quiz.get('revision'):
+            raise ValueError('Portal chỉ nhận quiz đã duyệt.')
+        identifier = f"portal-{quiz['id']}-{quiz['revision']}"
+        return self.repo.save('portal', {**quiz, 'id': identifier, 'origin_id': quiz['id'], 'received_at': now()})

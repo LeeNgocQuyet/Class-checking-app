@@ -1,0 +1,49 @@
+import io
+import wave
+import pytest
+from fastapi.testclient import TestClient
+import app.main as main
+from app.repositories import Repository
+from app.services import LectureService, QuizService, DemoPortalService
+from app.infrastructure import MediaProcessor, GroqSpeechToText, MockQuizGenerator
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    repo = Repository(tmp_path/'api.sqlite')
+    monkeypatch.setattr(main,'repo',repo)
+    monkeypatch.setattr(main,'DATA',tmp_path)
+    monkeypatch.setattr(main,'lectures',LectureService(repo,MediaProcessor(),GroqSpeechToText()))
+    monkeypatch.setattr(main,'portal',DemoPortalService(repo))
+    class Gateway:
+        def publish(self,quiz):
+            return main.portal.receive(quiz)['id']
+    monkeypatch.setattr(main,'quizzes',QuizService(repo,MockQuizGenerator(),Gateway()))
+    monkeypatch.delenv('GROQ_API_KEY',raising=False)
+    with TestClient(main.app) as client:
+        yield client
+
+def test_api_approval_and_validation(client):
+    lecture=client.post('/api/lectures/demo',json={'title':'HTTP'}).json()
+    quiz=client.post(f"/api/lectures/{lecture['id']}/quiz").json()
+    identifier=quiz['id']
+    assert client.post(f'/api/quizzes/{identifier}/publish',json={'revision':1}).status_code==409
+    quiz=client.get('/api/quizzes').json()[0]
+    quiz['questions'][0]['source_ids']=['fabricated']
+    assert client.put(f'/api/quizzes/{identifier}',json={'revision':1,'questions':quiz['questions']}).status_code==409
+    assert client.get('/api/lectures/unknown').status_code==404
+
+def test_real_upload_missing_key_has_explicit_error(client):
+    content=io.BytesIO()
+    with wave.open(content,'wb') as audio:
+        audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(16000)
+        audio.writeframes(b'\0\0'*32000)
+    result=client.post('/api/lectures/upload',data={'title':'Real upload'},files={'file':('test.wav',content.getvalue(),'audio/wav')})
+    assert result.status_code==200
+    lecture=client.get('/api/lectures/'+result.json()['id']).json()
+    assert lecture['status']=='FAILED' and not lecture['demo'] and lecture['segments']==[]
+    assert 'GROQ_API_KEY' in lecture['error']
+    assert client.get('/api/lectures/'+lecture['id']+'/media').status_code==200
+
+def test_empty_and_unsupported_uploads(client):
+    assert client.post('/api/lectures/upload',data={'title':'Empty'},files={'file':('test.wav',b'','audio/wav')}).status_code==409
+    assert client.post('/api/lectures/upload',data={'title':'Wrong'},files={'file':('test.txt',b'hello','text/plain')}).status_code==409
