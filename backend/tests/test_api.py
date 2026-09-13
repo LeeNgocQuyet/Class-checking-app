@@ -42,7 +42,13 @@ def test_real_upload_missing_key_has_explicit_error(client):
     lecture=client.get('/api/lectures/'+result.json()['id']).json()
     assert lecture['status']=='FAILED' and not lecture['demo'] and lecture['segments']==[]
     assert 'GROQ_API_KEY' in lecture['error']
-    assert client.get('/api/lectures/'+lecture['id']+'/media').status_code==200
+    media_url = '/api/lectures/'+lecture['id']+'/media'
+    response = client.get(media_url)
+    assert response.status_code==200
+    assert response.headers['content-type']=='audio/mp4'
+    partial = client.get(media_url, headers={'Range':'bytes=0-99'})
+    assert partial.status_code==206 and len(partial.content)==100
+    assert partial.headers['content-range'].startswith('bytes 0-99/')
 
 def test_empty_and_unsupported_uploads(client):
     assert client.post('/api/lectures/upload',data={'title':'Empty'},files={'file':('test.wav',b'','audio/wav')}).status_code==409

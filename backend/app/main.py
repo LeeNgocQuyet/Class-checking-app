@@ -82,11 +82,7 @@ def retry(identifier: str, tasks: BackgroundTasks):
 
 @app.get('/api/lectures/{identifier}/media')
 def media(identifier: str):
-    lecture = repo.get('lecture', identifier)
-    path = DATA / 'media' / lecture['id'] / lecture.get('media_name','missing')
-    if not path.is_file():
-        raise HTTPException(404, 'Bài mẫu không có file ghi âm.')
-    return FileResponse(path)
+    return FileResponse(lectures.playback_file(identifier, DATA), media_type='audio/mp4')
 
 @app.get('/api/quizzes')
 def list_quizzes():
