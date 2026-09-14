@@ -1,0 +1,63 @@
+"use client";
+import { vi } from "@/content/vi";
+import { Mic, Square, Radio, Download } from "lucide-react";
+import { time } from "@/lib/presentation";
+import type { CaptureViewModel } from "./useCaptureViewModel";
+export function CaptureView({ vm }: { vm: CaptureViewModel }) {
+  const {
+    recording,
+    preparing,
+    seconds,
+    error,
+    includeMic,
+    setIncludeMic,
+    download,
+    stop,
+    start,
+    disabled,
+  } = vm;
+  return (
+    <div className="capture-box">
+      <div className={`capture-symbol ${recording ? "recording" : ""}`}>
+        <Radio size={28} />
+      </div>
+      <h3>
+        {recording ? vi.capture.recording(time(seconds)) : vi.capture.title}
+      </h3>
+      <p>{vi.capture.description}</p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={includeMic}
+          onChange={(e) => setIncludeMic(e.target.checked)}
+          disabled={recording || preparing}
+        />
+        <Mic size={16} /> {vi.capture.includeMicrophone}
+      </label>
+      <small>{vi.capture.headphoneHint}</small>
+      {recording ? (
+        <button className="danger" onClick={stop}>
+          <Square size={16} /> {vi.capture.stop}
+        </button>
+      ) : (
+        <button
+          className="primary"
+          onClick={start}
+          disabled={disabled || preparing}
+        >
+          {preparing ? vi.capture.preparing : vi.capture.start}
+        </button>
+      )}
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      {download && (
+        <a className="text-link" href={download} download="meet-recording.webm">
+          <Download size={15} /> {vi.capture.download}
+        </a>
+      )}
+    </div>
+  );
+}

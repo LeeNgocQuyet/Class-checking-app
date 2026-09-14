@@ -115,3 +115,9 @@ import { vi } from '@/content/vi';
 Text có giá trị thay đổi dùng hàm nhận tham số, ví dụ `lectureCount(3)` trả về `3 buổi học`. Khi thêm text mới, thêm khóa có tên diễn tả ý nghĩa trong nhóm tương ứng rồi gọi từ component. Một số đoạn chia thành nhiều khóa để giữ thẻ xuống dòng hoặc phần nhấn mạnh của giao diện.
 
 File này quản lý text tĩnh và nội dung mặc định của form; transcript, câu hỏi đã lưu, tiến độ và lỗi trả về từ backend vẫn lấy từ API. Các mã như `APPROVED`, đường dẫn API và quy tắc phê duyệt không phải text giao diện. Đây là catalog tiếng Việt, chưa có chức năng chuyển ngôn ngữ.
+
+## Kiến trúc frontend MVVM
+
+Frontend đã tách Model (`frontend/models`), View (`*View.tsx`) và ViewModel (`use*ViewModel.ts`) cho trang chính, thu âm, kiểm duyệt và portal. Các file route trong `app` ghép màn hình; text tiếp tục ở `content/vi.ts`.
+
+Xem [hướng dẫn frontend MVVM](docs/FRONTEND-MVVM.md) để biết vai trò từng file, luồng dữ liệu và cách chỉnh UI/logic. Chạy `npm.cmd test` trong `frontend` để kiểm tra Model và ViewModel.
