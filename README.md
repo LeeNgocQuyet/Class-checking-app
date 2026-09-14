@@ -88,3 +88,30 @@ npm.cmd run build
 - Capture cần kiểm tra trực tiếp trên Chrome với quyền chia sẻ âm thanh/microphone. AI thật cần key và quota; các test tự động không chứng minh chất lượng STT/LLM.
 
 Xem `docs/DEMO.md` để chuẩn bị buổi trình diễn.
+
+## Chỉnh text giao diện
+
+Mở `frontend/content/vi.ts` trong VS Code. Đây là nơi quản lý chữ hiển thị của frontend:
+
+- `common`: tên thương hiệu, Workspace, thông báo đang tải dùng chung.
+- `home`: trang chính, sidebar, hướng dẫn và hộp thoại thêm bài giảng.
+- `portal`: màn hình nhận quiz.
+- `metadata`: tiêu đề tab trình duyệt và mô tả trang.
+- `capture`: thu âm và các thông báo lỗi thu âm.
+- `review`: chỉnh sửa, kiểm duyệt và xuất bản câu hỏi.
+- `api`: nhãn trạng thái và thông báo lỗi dự phòng phía frontend.
+
+Ví dụ đổi `home.addLecture` từ `"Thêm buổi học"` thành `"Thêm bài giảng"`, lưu bằng Ctrl + S và xem trang đang chạy với `npm.cmd run dev`.
+
+Page/component gọi text qua đối tượng có kiểu TypeScript:
+
+```tsx
+import { vi } from '@/content/vi';
+
+<button>{vi.home.addLecture}</button>
+<span>{vi.home.lectureCount(3)}</span>
+```
+
+Text có giá trị thay đổi dùng hàm nhận tham số, ví dụ `lectureCount(3)` trả về `3 buổi học`. Khi thêm text mới, thêm khóa có tên diễn tả ý nghĩa trong nhóm tương ứng rồi gọi từ component. Một số đoạn chia thành nhiều khóa để giữ thẻ xuống dòng hoặc phần nhấn mạnh của giao diện.
+
+File này quản lý text tĩnh và nội dung mặc định của form; transcript, câu hỏi đã lưu, tiến độ và lỗi trả về từ backend vẫn lấy từ API. Các mã như `APPROVED`, đường dẫn API và quy tắc phê duyệt không phải text giao diện. Đây là catalog tiếng Việt, chưa có chức năng chuyển ngôn ngữ.
