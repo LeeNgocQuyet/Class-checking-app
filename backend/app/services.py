@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from pathlib import Path
 from collections.abc import AsyncIterator
+import wave
 from .domain import Question, Segment, SpeechToTextProvider, QuizGenerator, LearningPlatformGateway, validate_sources
 from .repositories import Repository
 from .infrastructure import MediaProcessor, MockSpeechToText, MockQuizGenerator
@@ -66,7 +67,12 @@ class LectureService:
             return self.repo.save('lecture', lecture), path
 
     def process(self, identifier: str, path: Path | None):
-        lecture = self.repo.get('lecture', identifier)
+        with self.repo.lock:
+            lecture = self.repo.get('lecture', identifier)
+            if lecture['status'] != 'QUEUED':
+                return
+            lecture.update(status='PROCESSING', error=None, error_info=None, segments=[], progress='Chuẩn hóa âm thanh')
+            self.repo.save('lecture', lecture)
         context = operation.set({'lecture_id': identifier, 'attempt_id': uuid4().hex})
         try:
             lecture.update(status='PROCESSING', error=None, error_info=None, progress='Chuẩn hóa âm thanh')
@@ -79,10 +85,16 @@ class LectureService:
                 self.media.prepare_playback(path)
                 chunks = self.media.chunks(path)
                 segments = []
+                offset = 0.0
                 for i, chunk in enumerate(chunks):
                     lecture['progress'] = f'Nhận dạng giọng nói: đoạn {i+1}/{len(chunks)}'
                     self.repo.save('lecture', lecture)
-                    segments.extend(self.stt.transcribe(chunk, i*90))
+                    segments.extend(self.stt.transcribe(chunk, offset))
+                    lecture.update(segments=[s.model_dump() for s in segments],
+                                   completed_chunks=i+1, total_chunks=len(chunks))
+                    self.repo.save('lecture', lecture)
+                    with wave.open(str(chunk)) as audio:
+                        offset += audio.getnframes() / audio.getframerate()
             if not segments:
                 raise ValueError('Không nhận dạng được lời nói. Hãy kiểm tra âm thanh bản ghi.')
             lecture.update(segments=[s.model_dump() for s in segments], status='READY', progress='Transcript sẵn sàng')

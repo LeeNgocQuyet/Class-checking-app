@@ -10,12 +10,16 @@ from .infrastructure import MediaProcessor, GroqSpeechToText, GeminiQuizGenerato
 from .services import LectureService, QuizService, DemoPortalService
 from .config import Settings
 from .errors import AppError
+from .checkpoints import CheckpointSpeechToText
 
 ROOT = Path(__file__).resolve().parents[1]
 settings = Settings.load()
 DATA = ROOT / 'data'
 repo = Repository(DATA / 'lectureflow.sqlite')
-lectures = LectureService(repo, MediaProcessor(), GroqSpeechToText(settings), settings)
+stt = CheckpointSpeechToText(GroqSpeechToText(settings), repo,
+    {'provider': 'groq', 'model': settings.groq_stt_model, 'prompt_version': 1,
+     'processing_version': 'pcm-mono-16k-v1', 'temperature': 0})
+lectures = LectureService(repo, MediaProcessor(), stt, settings)
 quizzes = QuizService(repo, GeminiQuizGenerator(settings), HttpDemoPortalGateway(settings))
 portal = DemoPortalService(repo)
 

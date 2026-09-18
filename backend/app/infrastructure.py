@@ -8,6 +8,7 @@ from .domain import Segment, Question, QuestionSet
 from .config import Settings
 from .errors import AppError
 from .ai_http import AIHttp, check_response
+from .checkpoints import file_digest
 
 class MediaProcessor:
     def __init__(self):
@@ -33,8 +34,8 @@ class MediaProcessor:
                 temporary.unlink(missing_ok=True)
 
     def chunks(self, source: Path) -> list[Path]:
-        folder = source.parent / 'chunks'
-        folder.mkdir(exist_ok=True)
+        folder = source.parent / 'chunks' / file_digest(source)
+        folder.mkdir(parents=True, exist_ok=True)
         result = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-i', str(source),
             '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
             '-f', 'segment', '-segment_time', '90', '-reset_timestamps', '1', str(folder / '%04d.wav')],

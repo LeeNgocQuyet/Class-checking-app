@@ -10,6 +10,7 @@ class Repository:
         self.lock = RLock()
         with self.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS records (kind TEXT, id TEXT, body TEXT, PRIMARY KEY(kind,id))')
+            db.execute('CREATE TABLE IF NOT EXISTS ai_cache (kind TEXT, key TEXT, body TEXT, PRIMARY KEY(kind,key))')
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=30)
@@ -29,3 +30,12 @@ class Repository:
     def list(self, kind: str) -> list[dict]:
         with self.connect() as db:
             return [json.loads(row[0]) for row in db.execute('SELECT body FROM records WHERE kind=? ORDER BY rowid DESC', (kind,))]
+
+    def cached(self, kind: str, key: str):
+        with self.connect() as db:
+            row = db.execute('SELECT body FROM ai_cache WHERE kind=? AND key=?', (kind, key)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def cache(self, kind: str, key: str, body):
+        with self.connect() as db:
+            db.execute('INSERT OR REPLACE INTO ai_cache VALUES (?,?,?)', (kind, key, json.dumps(body, ensure_ascii=False)))
