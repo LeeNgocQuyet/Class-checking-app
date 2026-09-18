@@ -9,7 +9,7 @@ from collections.abc import Callable
 import httpx
 from .config import Settings
 from .errors import AppError
-from .telemetry import event
+from .telemetry import event, progress
 
 
 def retry_delay(response: httpx.Response) -> float | None:
@@ -65,15 +65,21 @@ class Pacer:
         self.lock = Lock()
 
     def wait(self, budget: float) -> float:
-        with self.lock:
-            delay = max(0, self.next_call - self.clock())
-            if delay > budget:
-                raise AppError('AI_RATE_LIMITED', 'Đang chờ lượt gọi AI. Hãy thử lại sau.',
-                               retryable=True, retry_after_seconds=math.ceil(delay), status=429)
-            if delay:
-                self.sleep(delay)
-            self.next_call = self.clock() + self.interval
-            return delay
+        waited = 0.0
+        while True:
+            with self.lock:
+                delay = max(0, self.next_call - self.clock())
+                if delay > budget - waited:
+                    raise AppError('AI_RATE_LIMITED', 'Đang chờ lượt gọi AI. Hãy thử lại sau.',
+                                   retryable=True, retry_after_seconds=math.ceil(delay), status=429)
+                if not delay:
+                    self.next_call = self.clock() + self.interval
+                    return waited
+            # Never hold the shared lock while waiting or writing progress.
+            # Recheck after sleep in case another call extended provider cooldown.
+            progress(f'Đang chờ lượt gọi AI ({math.ceil(delay)} giây)…')
+            self.sleep(delay)
+            waited += delay
 
     def defer(self, delay: float):
         with self.lock:
@@ -107,6 +113,7 @@ class AIHttp:
                 except AppError as exc:
                     error = exc
                 event('ai_request_failed', provider=self.provider, attempt=attempt, code=error.code)
+                progress(f'{self.provider}: lần gọi {attempt} chưa thành công; đang kiểm tra khả năng thử lại.')
                 delay = error.retry_after_seconds
                 if delay is not None:
                     self.pacer.defer(delay)

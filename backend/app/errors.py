@@ -1,3 +1,6 @@
+import time
+
+
 class AppError(ValueError):
     def __init__(self, code: str, message: str, *, retryable: bool = False,
                  retry_after_seconds: float | None = None, status: int = 502):
@@ -7,7 +10,8 @@ class AppError(ValueError):
 
     def as_dict(self):
         return {'code': self.code, 'message': str(self), 'retryable': self.retryable,
-                'retry_after_seconds': self.retry_after_seconds}
+                'retry_after_seconds': self.retry_after_seconds,
+                'retry_at': time.time() + self.retry_after_seconds if self.retry_after_seconds else None}
 
 
 def failure(exc: Exception, fallback: str) -> dict:

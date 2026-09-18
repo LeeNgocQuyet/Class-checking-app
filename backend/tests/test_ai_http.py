@@ -108,3 +108,19 @@ def test_attempt_limit():
     with pytest.raises(AppError):
         http.call(lambda c: c.get('https://example.test'))
     assert len(calls) == 3
+
+
+def test_pacing_applies_across_operations():
+    clock = Clock()
+    http = AIHttp(Settings(), 'Test', 6, transport=httpx.MockTransport(lambda r: httpx.Response(200)),
+                  clock=clock.time, sleep=clock.sleep)
+    for _ in range(3):
+        http.call(lambda c: c.get('https://example.test'))
+    assert clock.waits == [6, 6]
+
+
+def test_cumulative_wait_is_bounded():
+    http, clock = client(lambda r: httpx.Response(503), ai_max_wait_seconds=2)
+    with pytest.raises(AppError):
+        http.call(lambda c: c.get('https://example.test'))
+    assert sum(clock.waits) <= 2

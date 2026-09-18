@@ -65,6 +65,7 @@ class GroqSpeechToText:
                     data={'model': self.settings.groq_stt_model, 'response_format': 'verbose_json',
                         'prompt': 'Bài giảng tiếng Việt xen thuật ngữ English. Giữ nguyên ngôn ngữ người nói.', 'temperature': '0'})
         response = self.http.call(send)
+        event('stt_response', provider='Groq', model=self.settings.groq_stt_model, offset=offset)
         try:
             return [Segment(id=f's{offset:.6f}-{i}', start=offset + s['start'], end=offset + s['end'], text=s['text'].strip())
                 for i, s in enumerate(response.json()['segments']) if s['text'].strip()]

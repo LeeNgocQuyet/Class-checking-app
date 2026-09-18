@@ -43,6 +43,7 @@ def test_real_upload_missing_key_has_explicit_error(client):
     lecture=client.get('/api/lectures/'+result.json()['id']).json()
     assert lecture['status']=='FAILED' and not lecture['demo'] and lecture['segments']==[]
     assert 'GROQ_API_KEY' in lecture['error']
+    assert lecture['error_info']['code'] == 'AI_NOT_CONFIGURED'
     media_url = '/api/lectures/'+lecture['id']+'/media'
     response = client.get(media_url)
     assert response.status_code==200
@@ -54,3 +55,15 @@ def test_real_upload_missing_key_has_explicit_error(client):
 def test_empty_and_unsupported_uploads(client):
     assert client.post('/api/lectures/upload',data={'title':'Empty'},files={'file':('test.wav',b'','audio/wav')}).status_code==409
     assert client.post('/api/lectures/upload',data={'title':'Wrong'},files={'file':('test.txt',b'hello','text/plain')}).status_code==409
+
+
+def test_api_errors_keep_detail_and_add_structured_info(client, monkeypatch):
+    from app.errors import AppError
+    def rate_limited(*args):
+        raise AppError('AI_RATE_LIMITED', 'Chờ quota', retryable=True, retry_after_seconds=30, status=429)
+    monkeypatch.setattr(main.lectures, 'retry', rate_limited)
+    response = client.post('/api/lectures/test/retry')
+    assert response.status_code == 429
+    body = response.json()
+    assert body['detail'] == body['error']['message'] == 'Chờ quota'
+    assert body['error']['retry_after_seconds'] == 30 and body['error']['retry_at'] > 0

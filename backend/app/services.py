@@ -74,6 +74,10 @@ class LectureService:
             lecture.update(status='PROCESSING', error=None, error_info=None, segments=[], progress='Chuẩn hóa âm thanh')
             self.repo.save('lecture', lecture)
         context = operation.set({'lecture_id': identifier, 'attempt_id': uuid4().hex})
+        def update_progress(message):
+            lecture['progress'] = message
+            self.repo.save('lecture', lecture)
+        progress_context = progress_callback.set(update_progress)
         try:
             lecture.update(status='PROCESSING', error=None, error_info=None, progress='Chuẩn hóa âm thanh')
             self.repo.save('lecture', lecture)
@@ -102,6 +106,7 @@ class LectureService:
             lecture.update(status='FAILED', **failure(exc, 'Xử lý âm thanh thất bại hoặc quá thời gian. Hãy thử lại.'))
             event('lecture_failed', code=lecture['error_info']['code'])
         finally:
+            progress_callback.reset(progress_context)
             operation.reset(context)
         self.repo.save('lecture', lecture)
 

@@ -1,3 +1,16 @@
+# AI reliability / quota — 18/09/2026
+
+- 40 backend tests passed. Added settings precedence/redaction, bounded retry and pacing,
+  Retry-After/daily quota handling, multipart replay, STT checkpoint recovery and cache
+  invalidation, actual WAV offsets, token grouping, oversized sources, quiz checkpoints,
+  malformed/truncated/source-invalid output, duplicate questions and structured API errors.
+- Existing approval, revision, publication retry, playback and real WAV upload tests pass.
+- `npm.cmd run build` passed, including TypeScript and static page generation.
+- Two existing Starlette test-client deprecation warnings remain.
+- AI failure tests use HTTPX MockTransport. No live Groq/Gemini quality benchmark or
+  browser capture test was performed in this change; default models are unchanged.
+- See [AI_RELIABILITY.md](AI_RELIABILITY.md) for configuration, cache behavior and limitations.
+
 # Validation — 13/09/2026
 
 - Production build Next.js 16.3.5 thành công, gồm kiểm tra TypeScript.

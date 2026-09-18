@@ -47,11 +47,13 @@ async def provider_error(request, exc):
 
 @app.exception_handler(ValueError)
 async def invalid(request, exc):
-    return JSONResponse(status_code=409, content={'detail': str(exc)})
+    error = AppError('WORKFLOW_REJECTED', str(exc), status=409)
+    return JSONResponse(status_code=409, content={'detail': str(exc), 'error': error.as_dict()})
 
 @app.exception_handler(KeyError)
 async def missing(request, exc):
-    return JSONResponse(status_code=404, content={'detail': 'Không tìm thấy dữ liệu.'})
+    error = AppError('NOT_FOUND', 'Không tìm thấy dữ liệu.', status=404)
+    return JSONResponse(status_code=404, content={'detail': str(error), 'error': error.as_dict()})
 
 @app.get('/api/health')
 def health():

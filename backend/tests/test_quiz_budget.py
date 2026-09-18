@@ -106,3 +106,33 @@ def test_gemini_rejects_truncation_and_invalid_sources(finish, source, code):
     with pytest.raises(AppError) as error:
         GeminiQuizGenerator(settings, http).generate_group([segment()], 1)
     assert error.value.code == code
+
+
+def test_group_cache_changes_with_output_budget_and_question_count(tmp_path):
+    provider = Provider()
+    plan = planner(tmp_path, provider)
+    plan.generate([segment()])
+    for config in ({'quiz_output_tokens': 5000}, {'quiz_question_count': 3}):
+        BudgetedQuizGenerator(provider, plan.repo, Settings(**config)).generate([segment()])
+    assert len(provider.calls) == 3
+
+
+def test_quiz_workflow_persists_error_and_recovers_checkpoint(tmp_path):
+    from app.services import QuizService
+    provider = Provider()
+    provider.fail_at = 2
+    plan = planner(tmp_path, provider, quiz_input_tokens=4500)
+    segments = [segment(f's{i}', f'Chủ đề {i} ' + 'x '*250) for i in range(5)]
+    plan.repo.save('lecture', {'id':'real', 'status':'READY', 'demo':False, 'title':'Real',
+                             'course':'Web', 'segments':[s.model_dump() for s in segments]})
+    service = QuizService(plan.repo, plan, None)
+    quiz = service.start('real')
+    service.generate(quiz['id'])
+    failed = plan.repo.get('quiz', quiz['id'])
+    assert failed['status'] == 'GENERATION_FAILED' and failed['error_info']['code'] == 'AI_TIMEOUT'
+    assert 'nhóm 2/' in failed['progress']
+    provider.fail_at = None
+    service.start('real')
+    service.generate(quiz['id'])
+    result = plan.repo.get('quiz', quiz['id'])
+    assert result['status'] == 'DRAFT' and result['error_info'] is None and len(result['questions']) == 5
