@@ -43,6 +43,9 @@ class SpeechToTextProvider(Protocol):
 class QuizGenerator(Protocol):
     def generate(self, segments: list[Segment]) -> list[Question]: ...
 
+class QuizGroupGenerator(Protocol):
+    def generate_group(self, segments: list[Segment], count: int) -> list[Question]: ...
+
 class LearningPlatformGateway(Protocol):
     def publish(self, quiz: dict) -> str: ...
 

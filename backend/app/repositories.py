@@ -39,3 +39,7 @@ class Repository:
     def cache(self, kind: str, key: str, body):
         with self.connect() as db:
             db.execute('INSERT OR REPLACE INTO ai_cache VALUES (?,?,?)', (kind, key, json.dumps(body, ensure_ascii=False)))
+
+    def uncache(self, kind: str, key: str):
+        with self.connect() as db:
+            db.execute('DELETE FROM ai_cache WHERE kind=? AND key=?', (kind, key))

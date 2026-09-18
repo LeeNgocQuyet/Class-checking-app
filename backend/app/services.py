@@ -8,7 +8,7 @@ from .repositories import Repository
 from .infrastructure import MediaProcessor, MockSpeechToText, MockQuizGenerator
 from .config import Settings
 from .errors import failure
-from .telemetry import event, operation
+from .telemetry import event, operation, progress_callback
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -135,16 +135,21 @@ class QuizService:
             quiz['status'] = 'PROCESSING_AI'
             self.repo.save('quiz', quiz)
         context = operation.set({'quiz_id': identifier, 'attempt_id': uuid4().hex})
+        def update_progress(message):
+            quiz['progress'] = message
+            self.repo.save('quiz', quiz)
+        progress_context = progress_callback.set(update_progress)
         try:
             lecture = self.repo.get('lecture', quiz['lecture_id'])
             provider = MockQuizGenerator() if lecture['demo'] else self.generator
             questions = provider.generate([Segment(**s) for s in lecture['segments']])
             validate_sources(questions, lecture['segments'])
-            quiz.update(questions=[q.model_dump() for q in questions], status='DRAFT')
+            quiz.update(questions=[q.model_dump() for q in questions], status='DRAFT', progress='Câu hỏi sẵn sàng để kiểm duyệt')
         except Exception as exc:
             quiz.update(status='GENERATION_FAILED', **failure(exc, 'Không kết nối được AI. Hãy thử lại.'))
             event('quiz_failed', code=quiz['error_info']['code'])
         finally:
+            progress_callback.reset(progress_context)
             operation.reset(context)
         self.repo.save('quiz', quiz)
 
