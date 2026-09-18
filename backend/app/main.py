@@ -1,8 +1,6 @@
-import os
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from dotenv import load_dotenv
 from fastapi import FastAPI, BackgroundTasks, UploadFile, File, Form, Header, HTTPException
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,13 +8,15 @@ from .domain import LectureInput, QuizEdit, Revision, QuestionSet
 from .repositories import Repository
 from .infrastructure import MediaProcessor, GroqSpeechToText, GeminiQuizGenerator, HttpDemoPortalGateway
 from .services import LectureService, QuizService, DemoPortalService
+from .config import Settings
+from .errors import AppError
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / '.env')
+settings = Settings.load()
 DATA = ROOT / 'data'
 repo = Repository(DATA / 'lectureflow.sqlite')
-lectures = LectureService(repo, MediaProcessor(), GroqSpeechToText())
-quizzes = QuizService(repo, GeminiQuizGenerator(), HttpDemoPortalGateway())
+lectures = LectureService(repo, MediaProcessor(), GroqSpeechToText(settings), settings)
+quizzes = QuizService(repo, GeminiQuizGenerator(settings), HttpDemoPortalGateway(settings))
 portal = DemoPortalService(repo)
 
 @asynccontextmanager
@@ -34,7 +34,11 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title='LectureFlow API', lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:3000','http://127.0.0.1:3000'], allow_methods=['*'], allow_headers=['*'])
+app.add_middleware(CORSMiddleware, allow_origins=[x.strip() for x in settings.frontend_origins.split(',') if x.strip()], allow_methods=['*'], allow_headers=['*'])
+
+@app.exception_handler(AppError)
+async def provider_error(request, exc):
+    return JSONResponse(status_code=exc.status, content={'detail': str(exc), 'error': exc.as_dict()})
 
 @app.exception_handler(ValueError)
 async def invalid(request, exc):
@@ -46,7 +50,9 @@ async def missing(request, exc):
 
 @app.get('/api/health')
 def health():
-    return {'ok': True, 'groq_configured': bool(os.getenv('GROQ_API_KEY')), 'gemini_configured': bool(os.getenv('GEMINI_API_KEY')), 'gemini_model': os.getenv('GEMINI_MODEL','gemini-2.5-flash')}
+    return {'ok': True, 'groq_configured': bool(settings.groq_api_key.get_secret_value()),
+            'gemini_configured': bool(settings.gemini_api_key.get_secret_value()), 'gemini_model': settings.gemini_model,
+            'upload_max_mb': settings.upload_max_mb, 'quiz_question_count': settings.quiz_question_count}
 
 @app.get('/api/lectures')
 def list_lectures():
@@ -105,7 +111,7 @@ def transition(identifier: str, action: str, data: Revision):
 
 @app.post('/api/demo-portal/quizzes')
 def receive(payload: dict, x_portal_token: str = Header('')):
-    if not secrets.compare_digest(x_portal_token, os.getenv('PORTAL_TOKEN','local-demo-token')):
+    if not secrets.compare_digest(x_portal_token, settings.portal_token.get_secret_value()):
         raise HTTPException(403, 'Portal token không hợp lệ.')
     for key in ('id','revision','approved_revision','title','questions','status'):
         if key not in payload:

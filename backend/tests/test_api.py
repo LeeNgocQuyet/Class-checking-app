@@ -6,13 +6,14 @@ import app.main as main
 from app.repositories import Repository
 from app.services import LectureService, QuizService, DemoPortalService
 from app.infrastructure import MediaProcessor, GroqSpeechToText, MockQuizGenerator
+from app.config import Settings
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     repo = Repository(tmp_path/'api.sqlite')
     monkeypatch.setattr(main,'repo',repo)
     monkeypatch.setattr(main,'DATA',tmp_path)
-    monkeypatch.setattr(main,'lectures',LectureService(repo,MediaProcessor(),GroqSpeechToText()))
+    monkeypatch.setattr(main,'lectures',LectureService(repo,MediaProcessor(),GroqSpeechToText(Settings())))
     monkeypatch.setattr(main,'portal',DemoPortalService(repo))
     class Gateway:
         def publish(self,quiz):

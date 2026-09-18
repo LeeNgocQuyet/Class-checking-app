@@ -5,13 +5,17 @@ from collections.abc import AsyncIterator
 from .domain import Question, Segment, SpeechToTextProvider, QuizGenerator, LearningPlatformGateway, validate_sources
 from .repositories import Repository
 from .infrastructure import MediaProcessor, MockSpeechToText, MockQuizGenerator
+from .config import Settings
+from .errors import failure
+from .telemetry import event, operation
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 class LectureService:
-    def __init__(self, repo: Repository, media: MediaProcessor, stt: SpeechToTextProvider):
+    def __init__(self, repo: Repository, media: MediaProcessor, stt: SpeechToTextProvider, settings: Settings | None = None):
         self.repo, self.media, self.stt = repo, media, stt
+        self.settings = settings or Settings.load()
 
     def create(self, title: str, course: str, source: str, demo: bool = False) -> dict:
         return self.repo.save('lecture', {'id': uuid4().hex, 'title': title, 'course': course, 'source': source,
@@ -37,8 +41,8 @@ class LectureService:
             with path.open('wb') as output:
                 async for chunk in chunks:
                     size += len(chunk)
-                    if size > 250*1024*1024:
-                        raise ValueError('File vượt giới hạn demo 250 MB.')
+                    if size > self.settings.upload_max_mb*1024*1024:
+                        raise ValueError(f'File vượt giới hạn {self.settings.upload_max_mb} MB.')
                     output.write(chunk)
             if not size:
                 raise ValueError('File trống.')
@@ -58,13 +62,14 @@ class LectureService:
             path = root / 'media' / identifier / lecture.get('media_name','missing')
             if not lecture['demo'] and not path.is_file():
                 raise ValueError('Không còn file gốc. Hãy tải lên lại.')
-            lecture.update(status='QUEUED', error=None)
+            lecture.update(status='QUEUED', error=None, error_info=None)
             return self.repo.save('lecture', lecture), path
 
     def process(self, identifier: str, path: Path | None):
         lecture = self.repo.get('lecture', identifier)
+        context = operation.set({'lecture_id': identifier, 'attempt_id': uuid4().hex})
         try:
-            lecture.update(status='PROCESSING', error=None, progress='Chuẩn hóa âm thanh')
+            lecture.update(status='PROCESSING', error=None, error_info=None, progress='Chuẩn hóa âm thanh')
             self.repo.save('lecture', lecture)
             if lecture['demo']:
                 segments = MockSpeechToText().transcribe()
@@ -82,7 +87,10 @@ class LectureService:
                 raise ValueError('Không nhận dạng được lời nói. Hãy kiểm tra âm thanh bản ghi.')
             lecture.update(segments=[s.model_dump() for s in segments], status='READY', progress='Transcript sẵn sàng')
         except Exception as exc:
-            lecture.update(status='FAILED', error=str(exc) if isinstance(exc, ValueError) else 'Xử lý âm thanh thất bại hoặc quá thời gian. Hãy thử lại.')
+            lecture.update(status='FAILED', **failure(exc, 'Xử lý âm thanh thất bại hoặc quá thời gian. Hãy thử lại.'))
+            event('lecture_failed', code=lecture['error_info']['code'])
+        finally:
+            operation.reset(context)
         self.repo.save('lecture', lecture)
 
 class QuizService:
@@ -98,7 +106,7 @@ class QuizService:
             if existing:
                 quiz = existing[0]
                 if quiz['status'] == 'GENERATION_FAILED':
-                    quiz.update(status='GENERATING', error=None)
+                    quiz.update(status='GENERATING', error=None, error_info=None)
                     return self.repo.save('quiz', quiz)
                 return quiz
             return self.repo.save('quiz', {'id': uuid4().hex, 'lecture_id': lecture_id, 'title': lecture['title'],
@@ -114,6 +122,7 @@ class QuizService:
                 return
             quiz['status'] = 'PROCESSING_AI'
             self.repo.save('quiz', quiz)
+        context = operation.set({'quiz_id': identifier, 'attempt_id': uuid4().hex})
         try:
             lecture = self.repo.get('lecture', quiz['lecture_id'])
             provider = MockQuizGenerator() if lecture['demo'] else self.generator
@@ -121,7 +130,10 @@ class QuizService:
             validate_sources(questions, lecture['segments'])
             quiz.update(questions=[q.model_dump() for q in questions], status='DRAFT')
         except Exception as exc:
-            quiz.update(status='GENERATION_FAILED', error=str(exc) if isinstance(exc, ValueError) else 'Không kết nối được AI. Hãy thử lại.')
+            quiz.update(status='GENERATION_FAILED', **failure(exc, 'Không kết nối được AI. Hãy thử lại.'))
+            event('quiz_failed', code=quiz['error_info']['code'])
+        finally:
+            operation.reset(context)
         self.repo.save('quiz', quiz)
 
     def edit(self, identifier: str, questions: list[Question], revision: int) -> dict:
