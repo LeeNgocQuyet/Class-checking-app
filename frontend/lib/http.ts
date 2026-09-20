@@ -12,7 +12,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new Error(
-      typeof data.detail === "string"
+      typeof data.error?.message === "string"
+        ? data.error.message
+        : typeof data.detail === "string"
         ? data.detail
         : response.status === 422
           ? vi.api.validationError

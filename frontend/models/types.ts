@@ -1,4 +1,11 @@
 export type Segment = { id: string; start: number; end: number; text: string };
+export type ErrorInfo = {
+  code: string;
+  message: string;
+  retryable: boolean;
+  retry_after_seconds?: number | null;
+  retry_at?: number | null;
+};
 export type Question = {
   text: string;
   options: string[];
@@ -18,6 +25,7 @@ export type Lecture = {
   segments: Segment[];
   created_at: string;
   error?: string;
+  error_info?: ErrorInfo | null;
   media_name?: string;
 };
 export type Quiz = {
@@ -32,10 +40,14 @@ export type Quiz = {
   sync_status: string;
   external_id?: string;
   error?: string;
+  error_info?: ErrorInfo | null;
+  progress?: string;
   created_at: string;
 };
 export type Health = {
   groq_configured: boolean;
   gemini_configured: boolean;
   gemini_model: string;
+  upload_max_mb: number;
+  quiz_question_count: number;
 };

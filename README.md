@@ -36,6 +36,10 @@ Sao chép `backend/.env.example` thành `backend/.env` nếu chưa có. Nhập `
 
 Khi thiếu key hoặc hết quota, ứng dụng hiển thị lỗi và cho thử lại. Không âm thầm tạo kết quả mẫu từ file thật.
 
+Cấu hình được kiểm tra khi khởi động. Có retry hữu hạn, giới hạn tốc độ gọi và checkpoint
+STT/quiz để lần thử lại dùng các phần đã hoàn thành. Xem [cấu hình và độ bền AI](docs/AI_RELIABILITY.md)
+để đặt ngân sách token, số câu, giới hạn upload và địa chỉ backend.
+
 ## Demo không cần key
 
 1. Chọn **Khám phá bài mẫu**. Đây là transcript và câu hỏi cố định về HTTP, luôn có nhãn minh họa.
@@ -63,11 +67,14 @@ Bản đầu xử lý sau khi dừng, không tạo transcript trực tiếp tron
 `repositories.py`: SQLite persistence. `infrastructure.py`: FFmpeg, Groq, Gemini, HTTP adapter và fixture providers.
 `main.py`: cấu hình ứng dụng và API endpoints.
 
+`config.py`: cấu hình tập trung. `ai_http.py`: retry/pacing. `checkpoints.py`: cache STT.
+`quiz_planning.py`: chia transcript theo ngân sách và cache nhóm câu hỏi hợp lệ.
+
 Media → FFmpeg (mono 16 kHz, đoạn khoảng 90 giây) → Groq transcript có offset → Gemini JSON có source IDs → validation → review → approve → HTTP portal.
 
 Quiz: DRAFT → UNDER_REVIEW → APPROVED → PUBLISHED → CLOSED. Reject trả về DRAFT. Sửa nội dung tăng revision, xóa approval và về UNDER_REVIEW. Quiz đã publish không cho sửa. Trạng thái sync độc lập: NOT_SYNCED / SYNCING / SYNCED / FAILED. Idempotency portal theo quiz ID + revision, retry sau mất response không tạo trùng.
 
-SQLite lưu trong `backend/data/lectureflow.sqlite`, bản ghi ở `backend/data/media`. Dữ liệu vẫn còn sau restart. Các job bị ngắt khi restart chuyển sang lỗi có thể thử lại.
+SQLite lưu trong `backend/data/lectureflow.sqlite`, bản ghi ở `backend/data/media`. Dữ liệu vẫn còn sau restart. Các job bị ngắt khi restart chuyển sang lỗi có thể thử lại, tái sử dụng checkpoint đã lưu.
 
 ## Kiểm tra
 

@@ -8,6 +8,7 @@ import {
   type UploadSource,
 } from "@/models/api";
 import type { Lecture, Quiz, Health } from "@/models/types";
+import { useProcessingErrorViewModel } from "@/features/lecture/useProcessingErrorViewModel";
 export type WorkspaceTab = "dashboard" | "lectures" | "review";
 const defaultModels = { lectures: lectureModel, quizzes: quizModel };
 export function useWorkspaceViewModel(models = defaultModels) {
@@ -77,8 +78,8 @@ export function useWorkspaceViewModel(models = defaultModels) {
     }
   }
   async function upload(media: File, source: UploadSource = "upload") {
-    if (media.size > 250 * 1024 * 1024) {
-      setError(vi.home.uploadTooLarge);
+    if (media.size > (health?.upload_max_mb ?? 250) * 1024 * 1024) {
+      setError(vi.home.uploadTooLarge(health?.upload_max_mb ?? 250));
       return;
     }
     await run(async () => {
@@ -105,6 +106,7 @@ export function useWorkspaceViewModel(models = defaultModels) {
   }
   const lecture = lectures.find((l) => l.id === selected);
   const quiz = quizzes.find((q) => q.lecture_id === selected);
+  const { remaining: quizRetryRemaining } = useProcessingErrorViewModel(quiz?.error_info);
   const activeQuiz =
     quiz &&
     ["DRAFT", "UNDER_REVIEW", "APPROVED", "PUBLISHED", "CLOSED"].includes(
@@ -148,11 +150,15 @@ export function useWorkspaceViewModel(models = defaultModels) {
     if (lecture) return run(() => models.lectures.retry(lecture.id));
   }
   function generateQuiz() {
+    if (quizRetryRemaining > 0) return;
     if (lecture) return run(() => models.lectures.generateQuiz(lecture.id));
   }
   return {
     lectures,
     health,
+    uploadMaxMb: health?.upload_max_mb ?? 250,
+    quizQuestionCount: lecture?.demo ? 5 : health?.quiz_question_count ?? 5,
+    quizRetryRemaining,
     view,
     selected,
     modal,

@@ -21,11 +21,15 @@ import {
 import { labels, time } from "@/lib/presentation";
 import Capture from "@/features/lecture/Capture";
 import Review from "@/features/quiz/Review";
+import ProcessingError from "@/features/lecture/ProcessingError";
 import type { WorkspaceViewModel } from "./useWorkspaceViewModel";
 export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
   const {
     lectures,
     health,
+    uploadMaxMb,
+    quizQuestionCount,
+    quizRetryRemaining,
     view,
     selected,
     modal,
@@ -292,12 +296,8 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                     <div className="notice">{vi.home.demoNotice}</div>
                   )}
                   {lecture.error && (
-                    <div className="error">
-                      {lecture.error}
-                      <button disabled={busy} onClick={retryLecture}>
-                        {vi.home.retryProcessing}
-                      </button>
-                    </div>
+                    <ProcessingError message={lecture.error} info={lecture.error_info}
+                      busy={busy} onRetry={retryLecture} />
                   )}
                   {processingLecture && (
                     <div className="processing">
@@ -311,7 +311,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                     {lecture.status === "READY" && (
                       <button
                         className="primary"
-                        disabled={busy || generatingQuiz}
+                        disabled={busy || generatingQuiz || quizRetryRemaining > 0}
                         onClick={generateQuiz}
                       >
                         <Sparkles size={16} />
@@ -319,11 +319,16 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                           ? vi.home.generating
                           : quiz?.status === "GENERATION_FAILED"
                             ? vi.home.retryQuiz
-                            : vi.home.generateQuiz}
+                            : vi.home.generateQuiz(quizQuestionCount)}
                       </button>
                     )}
                   </div>
-                  {quiz?.error && <div className="error">{quiz.error}</div>}
+                  {quiz?.error && <ProcessingError message={quiz.error} info={quiz.error_info} />}
+                  {quiz?.status === "PROCESSING_AI" && (
+                    <div className="processing"><LoaderCircle className="spin" />
+                      {quiz.progress || vi.home.generating}
+                    </div>
+                  )}
                   <div className="lecture-transcript">
                     {lecture.segments.map((s) => (
                       <div key={s.id}>
@@ -566,7 +571,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                 <label className="dropzone">
                   <Upload size={28} />
                   <strong>{file ? file.name : vi.home.chooseRecording}</strong>
-                  <span>{vi.home.formats}</span>
+                  <span>{vi.home.formats(uploadMaxMb)}</span>
                   <small>{vi.home.recordingHint}</small>
                   <input
                     type="file"

@@ -39,6 +39,38 @@ function models() {
 }
 afterEach(() => vi.useRealTimers());
 describe("Workspace ViewModel", () => {
+  it("uses server limits and preserves the fixed demo question count", async () => {
+    const data = models();
+    data.lectures.health.mockResolvedValue({ upload_max_mb: 1, quiz_question_count: 3 });
+    data.lectures.list.mockResolvedValue([{ ...lecture, demo: true }]);
+    const { result } = renderHook(() => useWorkspaceViewModel(data));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.quizQuestionCount).toBe(3);
+    act(() => result.current.selectLecture(lecture.id));
+    expect(result.current.quizQuestionCount).toBe(5);
+    const file = new File([new Uint8Array(1024 * 1024 + 1)], "large.webm");
+    act(() => result.current.setFile(file));
+    await act(() => result.current.uploadSelected());
+    expect(data.lectures.upload).not.toHaveBeenCalled();
+    expect(result.current.error).toContain("1 MB");
+  });
+  it("blocks quiz retry during cooldown and allows it after expiry", async () => {
+    vi.useFakeTimers();
+    const data = models();
+    data.lectures.list.mockResolvedValue([{ ...lecture, status: "READY" }]);
+    data.quizzes.list.mockResolvedValue([{ id: "q1", lecture_id: lecture.id,
+      status: "GENERATION_FAILED", error_info: { code: "AI_RATE_LIMITED", message: "Wait",
+        retryable: true, retry_at: Date.now() / 1000 + 5 } }]);
+    const { result } = renderHook(() => useWorkspaceViewModel(data));
+    await act(async () => {});
+    act(() => result.current.selectLecture(lecture.id));
+    await act(() => result.current.generateQuiz());
+    expect(data.lectures.generateQuiz).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(result.current.quizRetryRemaining).toBe(0);
+    await act(() => result.current.generateQuiz());
+    expect(data.lectures.generateQuiz).toHaveBeenCalledWith(lecture.id);
+  });
   it("retains a recording after failed upload and retries the same real file", async () => {
     const data = models();
     data.lectures.upload.mockRejectedValueOnce(new Error("Upload failed"));

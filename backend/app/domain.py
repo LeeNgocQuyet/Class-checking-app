@@ -8,6 +8,12 @@ class Segment(BaseModel):
     end: float = Field(ge=0)
     text: str
 
+    @model_validator(mode='after')
+    def valid_interval(self):
+        if self.end < self.start:
+            raise ValueError('Thời điểm kết thúc phải sau thời điểm bắt đầu.')
+        return self
+
 class Question(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     text: str = Field(min_length=3, max_length=2000)
@@ -42,6 +48,9 @@ class SpeechToTextProvider(Protocol):
 
 class QuizGenerator(Protocol):
     def generate(self, segments: list[Segment]) -> list[Question]: ...
+
+class QuizGroupGenerator(Protocol):
+    def generate_group(self, segments: list[Segment], count: int) -> list[Question]: ...
 
 class LearningPlatformGateway(Protocol):
     def publish(self, quiz: dict) -> str: ...
