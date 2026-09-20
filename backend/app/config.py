@@ -28,11 +28,22 @@ class Settings(BaseModel):
     quiz_question_count: int = Field(default=5, ge=1, le=20)
     quiz_max_groups: int = Field(default=20, ge=1, le=100)
     upload_max_mb: int = Field(default=250, ge=1, le=250)
+    data_dir: Path = ROOT / 'data'
+    worker_lease_seconds: float = Field(default=60, ge=5, le=600)
+    worker_heartbeat_seconds: float = Field(default=10, ge=1, le=120)
+    worker_poll_seconds: float = Field(default=1, gt=0, le=30)
+    job_max_attempts: int = Field(default=3, ge=1, le=10)
+    job_retry_base_seconds: float = Field(default=15, ge=1, le=300)
+    job_retry_max_seconds: float = Field(default=300, ge=1, le=3600)
 
     @model_validator(mode='after')
     def token_budget(self):
         if self.quiz_input_tokens + self.quiz_output_tokens > self.quiz_context_tokens:
             raise ValueError('Input and output budgets exceed QUIZ_CONTEXT_TOKENS')
+        if self.worker_heartbeat_seconds * 2 >= self.worker_lease_seconds:
+            raise ValueError('WORKER_LEASE_SECONDS must exceed twice WORKER_HEARTBEAT_SECONDS')
+        if self.job_retry_base_seconds > self.job_retry_max_seconds:
+            raise ValueError('JOB_RETRY_BASE_SECONDS exceeds JOB_RETRY_MAX_SECONDS')
         return self
 
     @classmethod
