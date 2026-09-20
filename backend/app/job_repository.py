@@ -120,7 +120,8 @@ class JobRepository:
             return target['status'] == 'READY'
         if job['kind'] == 'generate':
             return target['status'] in ('DRAFT','UNDER_REVIEW','APPROVED','PUBLISHED','CLOSED')
-        return target['revision'] == job['revision'] and target['sync_status'] == 'SYNCED'
+        published_revision = target.get('published_revision', target.get('approved_revision'))
+        return published_revision == job['revision'] and target['sync_status'] == 'SYNCED'
 
     def touch_worker(self, worker_id):
         with self.repo.transaction() as db:

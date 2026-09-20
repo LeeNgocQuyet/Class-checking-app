@@ -39,6 +39,21 @@ function models() {
 }
 afterEach(() => vi.useRealTimers());
 describe("Workspace ViewModel", () => {
+  it("does not resubmit jobs that are waiting for automatic retry", async () => {
+    const data = models();
+    data.lectures.list.mockResolvedValue([{ ...lecture, status: "QUEUED", job_status: "RETRY_WAIT" }]);
+    data.quizzes.list.mockResolvedValue([{ id: "q1", lecture_id: lecture.id,
+      status: "GENERATING", job_status: "RETRY_WAIT" }]);
+    const { result } = renderHook(() => useWorkspaceViewModel(data));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    act(() => result.current.selectLecture(lecture.id));
+    await act(() => result.current.retryLecture());
+    await act(() => result.current.generateQuiz());
+    expect(data.lectures.retry).not.toHaveBeenCalled();
+    expect(data.lectures.generateQuiz).not.toHaveBeenCalled();
+    expect(result.current.processingLecture).toBe(true);
+    expect(result.current.generatingQuiz).toBe(true);
+  });
   it("uses server limits and preserves the fixed demo question count", async () => {
     const data = models();
     data.lectures.health.mockResolvedValue({ upload_max_mb: 1, quiz_question_count: 3 });

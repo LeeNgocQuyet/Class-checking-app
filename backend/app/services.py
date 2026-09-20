@@ -209,11 +209,12 @@ class QuizService:
             self.repo.save('quiz', quiz)
         try:
             external_id = self.gateway.publish(quiz)
-            quiz.update(status='PUBLISHED', sync_status='SYNCED', external_id=external_id)
+            quiz.update(status='PUBLISHED', sync_status='SYNCED', external_id=external_id, published_revision=revision)
         except Exception as exc:
             if isinstance(exc, (httpx.TransportError, TimeoutError)):
                 exc = AppError('PORTAL_UNAVAILABLE', 'Portal tạm thời không kết nối được.', retryable=True)
-            quiz.update(sync_status='FAILED', **failure(exc, 'Chưa gửi được sang portal. Có thể thử xuất bản lại an toàn.'))
+            quiz.update(sync_status='SYNCING' if managed else 'FAILED',
+                        **failure(exc, 'Chưa gửi được sang portal. Có thể thử xuất bản lại an toàn.'))
         return self.repo.save('quiz', quiz)
 
     @staticmethod

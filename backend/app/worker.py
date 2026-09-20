@@ -23,6 +23,8 @@ class Worker:
         job = self.queue.claim(self.worker_id, self.settings.worker_lease_seconds)
         if not job:
             return False
+        event('worker_attempt_started', job_id=job['id'], target_id=job['target_id'],
+              kind=job['kind'], attempt=job['attempts'])
         stopped = Event()
         def keep_alive():
             while not stopped.wait(self.settings.worker_heartbeat_seconds):

@@ -1,6 +1,7 @@
 # Kịch bản demo chiều 14/09/2026
 
 ## Trước demo
+- Từ M2, cần chạy cả API và worker; `start-demo.ps1` chạy cả hai. Xem [DURABLE_WORKER.md](DURABLE_WORKER.md).
 - Nhập API key trong backend/.env, khởi động lại. Kiểm tra trạng thái kết nối chỉ cho biết có key, chưa xác nhận key hợp lệ.
 - Dùng video 5–10 phút tiếng Việt xen thuật ngữ Anh. Chạy thật một lần, kiểm tra transcript và ít nhất 5 câu hỏi.
 - Mở Chrome, thu thử 15–30 giây âm thanh tab và microphone. Nếu không thu được, dùng upload.

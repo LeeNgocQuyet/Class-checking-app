@@ -1,5 +1,6 @@
 import { vi } from "@/content/vi";
 export const labels: Record<string, string> = {
+  UPLOADING: vi.home.uploading,
   QUEUED: vi.api.queued,
   PROCESSING: vi.api.processing,
   READY: vi.api.ready,

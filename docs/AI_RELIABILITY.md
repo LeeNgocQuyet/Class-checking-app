@@ -1,7 +1,8 @@
 # Cấu hình và độ bền AI — bước 1–2
 
-Phạm vi: một tiến trình API, BackgroundTasks và SQLite. Chưa có worker độc lập,
-hàng đợi bền vững, upload tiếp tục, triển khai server hoặc đổi model mặc định.
+Tài liệu mô tả cơ chế AI của bước 1–2. M2 đã thay BackgroundTasks bằng worker độc lập
+và hàng đợi SQLite; xem [DURABLE_WORKER.md](DURABLE_WORKER.md) để chạy hệ thống hiện tại.
+Chưa có upload tiếp tục, triển khai server hoặc đổi model mặc định.
 
 ## Cấu hình
 
@@ -66,8 +67,8 @@ SQLite tự bổ sung bảng `ai_cache`; không xóa dữ liệu cũ.
 - Cache chứa dữ liệu bài giảng, nằm trong database bị gitignore. Chưa có chính sách tự hết hạn;
   cần tính dung lượng/retention ở giai đoạn vận hành server.
 
-Sau restart, job đang chạy vẫn chuyển sang lỗi theo hành vi cũ. Bấm thử lại để dùng checkpoint.
-Không có lịch tự chạy khi quota hồi phục trong đợt này.
+Từ M2, worker tự nhận lại job bị ngắt sau lease và dùng checkpoint. Lỗi tạm thời có lịch retry
+bền vững; lỗi key/quota ngày và hết số lần thử vẫn cần người dùng kiểm tra và thử lại.
 
 ## Theo dõi và kiểm thử
 

@@ -96,7 +96,7 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
               disabled={dirty || busy || quiz.sync_status === "SYNCING"}
               onClick={() => action("publish")}
             >
-              <Send size={16} /> {busy ? vi.review.sending : vi.review.publish}
+              <Send size={16} /> {busy || quiz.sync_status === "SYNCING" ? vi.review.sending : vi.review.publish}
             </button>
           )}
           {quiz.status === "PUBLISHED" && (
@@ -112,6 +112,9 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
         </div>
       </div>
       {dirty && <div className="notice">{vi.review.unsavedChanges}</div>}
+      {quiz.sync_status === "SYNCING" && (
+        <div className="notice" role="status">{vi.processingError.publishing}</div>
+      )}
       {(error || quiz.error) && (
         <div className="error" role="alert">
           {error || quiz.error}

@@ -176,3 +176,22 @@ def test_portal_idempotency_rejects_changed_content(tmp_path):
     with pytest.raises(ValueError):
         portal.receive({**approved, 'title':'Changed content on same revision'})
     assert repo.list('portal') == [accepted]
+
+
+def test_close_immediately_after_publication_does_not_fail_job(tmp_path):
+    repo, jobs, worker = system(tmp_path)
+    lecture = jobs.demo('HTTP', 'Web')
+    worker.run_once(heartbeat=False)
+    quiz = jobs.generate(lecture['id'])
+    worker.run_once(heartbeat=False)
+    reviewed = jobs.quizzes.transition(quiz['id'], 'review', 1)
+    approved = jobs.quizzes.transition(quiz['id'], 'approve', reviewed['revision'])
+    queued = jobs.publish(quiz['id'], approved['revision'])
+    original = worker.quizzes.publish
+    def publish_and_close(identifier, revision, managed=False):
+        result = original(identifier, revision, managed)
+        return jobs.quizzes.transition(identifier, 'close', result['revision'])
+    worker.quizzes.publish = publish_and_close
+    worker.run_once(heartbeat=False)
+    assert repo.get('quiz', quiz['id'])['status'] == 'CLOSED'
+    assert jobs.queue.get(queued['job_id'])['status'] == 'SUCCEEDED'

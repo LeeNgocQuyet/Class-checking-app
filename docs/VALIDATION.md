@@ -1,3 +1,17 @@
+# M2 durable worker — 21/09/2026
+
+- 59 backend tests passed, including transaction rollback, concurrent claims, lease fencing,
+  bounded crash/retry attempts, command idempotency, publication lost response and immutable revisions.
+- Process test kills a real worker after an STT checkpoint, verifies heartbeat while the provider
+  is blocked, waits for lease expiry and recovers only the missing chunk in a fresh process.
+- CLI test stops the actual API process while `python -m app.worker --once` completes demo jobs;
+  restarts API and publishes through HTTP to an isolated local portal.
+- 17 frontend tests passed; Next.js production build/TypeScript passed.
+- `start-demo.ps1` parsed successfully. Whole launcher was not run against the user's active ports;
+  process behavior was tested with isolated directories/ports instead.
+- Existing two Starlette test-client deprecation warnings remain. No live model benchmark,
+  university integration or deployment was performed. See [DURABLE_WORKER.md](DURABLE_WORKER.md).
+
 # AI reliability / quota — 18/09/2026
 
 - 40 backend tests passed. Added settings precedence/redaction, bounded retry and pacing,
