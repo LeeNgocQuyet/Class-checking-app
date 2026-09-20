@@ -1,9 +1,4 @@
-'use client';
-import { useEffect, useState } from 'react';
-import { BookOpen, ArrowLeft, CheckCircle2 } from 'lucide-react';
-import { api, type Quiz } from '../../lib/types';
-export default function Portal() {
-  const [quizzes,setQuizzes]=useState<Quiz[]>([]);const [error,setError]=useState('');const [loaded,setLoaded]=useState(false);
-  useEffect(()=>{const load=()=>api<Quiz[]>('/demo-portal/quizzes').then(q=>{setQuizzes(q);setError('');setLoaded(true);}).catch(()=>{setError('Chưa kết nối được portal. Kiểm tra backend.');setLoaded(true);});void load();const timer=setInterval(load,4000);return()=>clearInterval(timer);},[]);
-  return <main className="portal-shell"><a className="brand" href="/"><span className="brand-icon"><BookOpen size={22}/></span>lecture<span>flow</span></a><div className="page-heading"><div><div className="eyebrow">LEARNING PLATFORM / DEMO</div><h1>Portal nhận bài kiểm tra</h1><p>Các quiz được gửi qua HTTP từ hệ thống giảng viên.</p></div><a className="button" href="/"><ArrowLeft size={16}/> Workspace</a></div><div className="notice">Portal mô phỏng dành cho trình diễn tích hợp. Đây là màn hình quản trị có hiển thị đáp án, chưa phải giao diện sinh viên hoặc portal chính thức của trường.</div>{error&&<div className="error">{error}</div>}{quizzes.length===0?<div className="panel empty"><BookOpen size={32}/><h3>{loaded?'Chưa nhận bài kiểm tra nào':'Đang tải…'}</h3><p>Phê duyệt và xuất bản một quiz từ workspace để xem dữ liệu tại đây.</p></div>:<div className="portal-grid">{quizzes.map(q=><article className="panel portal-card" key={q.id}><span className="badge published"><CheckCircle2 size={12} style={{display:'inline',marginRight:5}}/> Đã nhận từ hệ thống</span><h3>{q.title}</h3><p>{q.course} · {q.questions.length} câu · Phiên bản {q.revision}</p>{q.demo&&<div className="notice">Nội dung minh họa cố định</div>}<div className="portal-questions">{q.questions.map((question,i)=><details key={i}><summary>{i+1}. {question.text}</summary><ol type="A">{question.options.map((o,j)=><li key={j} className={question.correct_index===j?'answer':''}>{o}{question.correct_index===j?' ✓':''}</li>)}</ol><p>{question.explanation}</p></details>)}</div><small>ID: {q.id}</small></article>)}</div>}</main>;
+import PortalScreen from "@/features/portal/PortalScreen";
+export default function PortalPage() {
+  return <PortalScreen />;
 }
