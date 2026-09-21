@@ -153,6 +153,9 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
           </span>
         </header>
         <main>
+          {health?.worker_online === false && (
+            <div className="notice" role="status">{vi.processingError.workerOffline}</div>
+          )}
           {error && (
             <div className="error" role="alert">
               {error}
@@ -297,7 +300,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                   )}
                   {lecture.error && (
                     <ProcessingError message={lecture.error} info={lecture.error_info}
-                      busy={busy} onRetry={retryLecture} />
+                      busy={busy} onRetry={retryLecture} automatic={processingLecture} />
                   )}
                   {processingLecture && (
                     <div className="processing">
@@ -323,10 +326,10 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                       </button>
                     )}
                   </div>
-                  {quiz?.error && <ProcessingError message={quiz.error} info={quiz.error_info} />}
-                  {quiz?.status === "PROCESSING_AI" && (
+                  {quiz?.error && <ProcessingError message={quiz.error} info={quiz.error_info} automatic={generatingQuiz} />}
+                  {generatingQuiz && (
                     <div className="processing"><LoaderCircle className="spin" />
-                      {quiz.progress || vi.home.generating}
+                      {quiz?.progress || vi.processingError.queued}
                     </div>
                   )}
                   <div className="lecture-transcript">

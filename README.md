@@ -13,11 +13,16 @@ cd C:\project\duan
 ```
 
 Mở http://127.0.0.1:3000. Portal: http://127.0.0.1:3000/portal. API docs: http://127.0.0.1:8000/docs.
-Nếu chính sách PowerShell chặn script, chạy riêng hai terminal:
+Script khởi động cả API và worker. Nếu chính sách PowerShell chặn script, chạy riêng ba terminal:
 
 ```powershell
 cd C:\project\duan\backend
 ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+```powershell
+cd C:\project\duan\backend
+..\.venv\Scripts\python.exe -m app.worker
 ```
 
 ```powershell
@@ -27,7 +32,7 @@ npm.cmd run dev
 
 ## Cấu hình AI thật
 
-Sao chép `backend/.env.example` thành `backend/.env` nếu chưa có. Nhập `GROQ_API_KEY` và `GEMINI_API_KEY` trên máy, rồi khởi động lại backend. Không đưa key vào frontend hoặc commit.
+Sao chép `backend/.env.example` thành `backend/.env` nếu chưa có. Nhập `GROQ_API_KEY` và `GEMINI_API_KEY` trên máy, rồi khởi động lại API và worker. Không đưa key vào frontend hoặc commit.
 
 - Groq key: https://console.groq.com/keys — Whisper large v3, giữ nguyên tiếng Việt/Anh, trả timestamp.
 - Gemini key: https://aistudio.google.com/api-keys — chọn model có free quota trong tài khoản.
@@ -70,11 +75,15 @@ Bản đầu xử lý sau khi dừng, không tạo transcript trực tiếp tron
 `config.py`: cấu hình tập trung. `ai_http.py`: retry/pacing. `checkpoints.py`: cache STT.
 `quiz_planning.py`: chia transcript theo ngân sách và cache nhóm câu hỏi hợp lệ.
 
+`job_service.py`: nhận yêu cầu bền vững/idempotency. `job_repository.py`: nhận job, lease và heartbeat.
+`worker.py`: tiến trình chạy STT, quiz và publish. API trả HTTP 202 kèm `job_id`;
+theo dõi tại `/api/jobs/{job_id}`. Xem [M2 — worker bền vững](docs/DURABLE_WORKER.md).
+
 Media → FFmpeg (mono 16 kHz, đoạn khoảng 90 giây) → Groq transcript có offset → Gemini JSON có source IDs → validation → review → approve → HTTP portal.
 
 Quiz: DRAFT → UNDER_REVIEW → APPROVED → PUBLISHED → CLOSED. Reject trả về DRAFT. Sửa nội dung tăng revision, xóa approval và về UNDER_REVIEW. Quiz đã publish không cho sửa. Trạng thái sync độc lập: NOT_SYNCED / SYNCING / SYNCED / FAILED. Idempotency portal theo quiz ID + revision, retry sau mất response không tạo trùng.
 
-SQLite lưu trong `backend/data/lectureflow.sqlite`, bản ghi ở `backend/data/media`. Dữ liệu vẫn còn sau restart. Các job bị ngắt khi restart chuyển sang lỗi có thể thử lại, tái sử dụng checkpoint đã lưu.
+SQLite lưu trong `backend/data/lectureflow.sqlite`, bản ghi ở `backend/data/media`. Dữ liệu và lịch retry vẫn còn sau restart. Worker nhận lại job bị ngắt khi lease hết hạn, tái sử dụng checkpoint đã lưu; số lần thử có giới hạn.
 
 ## Kiểm tra
 
@@ -87,8 +96,8 @@ npm.cmd run build
 
 ## Giới hạn đã biết
 
-- Một tiến trình backend, một giảng viên, chưa đăng nhập. Chỉ bind localhost; chưa sẵn sàng public.
-- BackgroundTasks + SQLite phù hợp demo, chưa có durable queue hoặc nhiều worker.
+- Một tiến trình API và một worker riêng, một giảng viên, chưa đăng nhập. Chỉ bind localhost; chưa sẵn sàng public.
+- Hàng đợi bền vững dùng SQLite local; chưa hỗ trợ vận hành nhiều worker với quota chia sẻ hoặc upload tiếp tục.
 - Source ID hợp lệ không chứng minh ngữ nghĩa câu hỏi đúng; giảng viên phải kiểm tra.
 - Chunk audio 90 giây chưa có overlap, câu nói tại ranh giới có thể bị cắt. Chưa diarization, PDF/slide, analytics hoặc lịch sinh quiz.
 - Portal mô phỏng cùng backend nhưng giao tiếp qua HTTP và interface riêng. Đóng quiz là trạng thái nội bộ, chưa đồng bộ đóng sang portal.

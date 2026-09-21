@@ -7,7 +7,8 @@ from .domain import Question, Segment, SpeechToTextProvider, QuizGenerator, Lear
 from .repositories import Repository
 from .infrastructure import MediaProcessor, MockSpeechToText, MockQuizGenerator
 from .config import Settings
-from .errors import failure
+from .errors import AppError, failure
+import httpx
 from .telemetry import event, operation, progress_callback
 
 def now() -> str:
@@ -18,9 +19,9 @@ class LectureService:
         self.repo, self.media, self.stt = repo, media, stt
         self.settings = settings or Settings.load()
 
-    def create(self, title: str, course: str, source: str, demo: bool = False) -> dict:
+    def create(self, title: str, course: str, source: str, demo: bool = False, status: str = 'QUEUED') -> dict:
         return self.repo.save('lecture', {'id': uuid4().hex, 'title': title, 'course': course, 'source': source,
-            'demo': demo, 'status': 'QUEUED', 'progress': 'Đang chờ xử lý', 'segments': [], 'created_at': now(), 'error': None})
+            'demo': demo, 'status': status, 'progress': 'Đang chờ xử lý', 'segments': [], 'created_at': now(), 'error': None})
 
     def playback_file(self, identifier: str, root: Path) -> Path:
         lecture = self.repo.get('lecture', identifier)
@@ -30,16 +31,17 @@ class LectureService:
         return self.media.prepare_playback(source)
 
     async def accept_upload(self, root: Path, title: str, course: str, source: str, suffix: str,
-                            chunks: AsyncIterator[bytes]) -> tuple[dict, Path]:
+                            chunks: AsyncIterator[bytes], on_accept=None) -> tuple[dict, Path]:
         if suffix not in ('.mp3','.mp4','.webm','.wav','.m4a'):
             raise ValueError('Chọn file MP3, MP4, WebM, WAV hoặc M4A.')
-        lecture = self.create(title, course, 'Google Meet / Chrome' if source == 'meeting' else 'Tải lên')
+        lecture = self.create(title, course, 'Google Meet / Chrome' if source == 'meeting' else 'Tải lên', status='UPLOADING')
         folder = root / 'media' / lecture['id']
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / ('original' + suffix)
         size = 0
         try:
-            with path.open('wb') as output:
+            temporary = path.with_suffix(path.suffix + '.pending')
+            with temporary.open('wb') as output:
                 async for chunk in chunks:
                     size += len(chunk)
                     if size > self.settings.upload_max_mb*1024*1024:
@@ -47,16 +49,21 @@ class LectureService:
                     output.write(chunk)
             if not size:
                 raise ValueError('File trống.')
+            temporary.replace(path)
         except Exception as exc:
-            path.unlink(missing_ok=True)
+            path.with_suffix(path.suffix + '.pending').unlink(missing_ok=True)
             lecture.update(status='FAILED', error=str(exc) if isinstance(exc,ValueError) else 'Upload không hoàn tất. Hãy thử lại.')
             self.repo.save('lecture', lecture)
             raise ValueError(lecture['error']) from exc
         lecture['media_name'] = path.name
-        return self.repo.save('lecture', lecture), path
+        with self.repo.transaction():
+            self.repo.save('lecture', lecture)
+            if on_accept:
+                lecture = on_accept(lecture)
+            return lecture, path
 
     def retry(self, identifier: str, root: Path) -> tuple[dict, Path]:
-        with self.repo.lock:
+        with self.repo.transaction():
             lecture = self.repo.get('lecture', identifier)
             if lecture['status'] != 'FAILED':
                 raise ValueError('Chỉ thử lại bài giảng xử lý thất bại.')
@@ -67,7 +74,7 @@ class LectureService:
             return self.repo.save('lecture', lecture), path
 
     def process(self, identifier: str, path: Path | None):
-        with self.repo.lock:
+        with self.repo.transaction():
             lecture = self.repo.get('lecture', identifier)
             if lecture['status'] != 'QUEUED':
                 return
@@ -115,7 +122,7 @@ class QuizService:
         self.repo, self.generator, self.gateway = repo, generator, gateway
 
     def start(self, lecture_id: str) -> dict:
-        with self.repo.lock:
+        with self.repo.transaction():
             lecture = self.repo.get('lecture', lecture_id)
             if lecture['status'] != 'READY':
                 raise ValueError('Cần transcript sẵn sàng trước khi sinh câu hỏi.')
@@ -132,8 +139,8 @@ class QuizService:
                 'error': None, 'created_at': now()})
 
     def generate(self, identifier: str):
-        # Single-process worker; only one generation may run for a quiz.
-        with self.repo.lock:
+        # Transactional claim; durable worker also fences every save using its lease.
+        with self.repo.transaction():
             quiz = self.repo.get('quiz', identifier)
             if quiz['status'] != 'GENERATING':
                 return
@@ -159,7 +166,7 @@ class QuizService:
         self.repo.save('quiz', quiz)
 
     def edit(self, identifier: str, questions: list[Question], revision: int) -> dict:
-        with self.repo.lock:
+        with self.repo.transaction():
             quiz = self.repo.get('quiz', identifier)
             self.check_revision(quiz, revision)
             if quiz['status'] not in ('DRAFT', 'UNDER_REVIEW', 'APPROVED') or quiz['sync_status'] == 'SYNCING':
@@ -170,7 +177,7 @@ class QuizService:
             return self.repo.save('quiz', quiz)
 
     def transition(self, identifier: str, action: str, revision: int) -> dict:
-        with self.repo.lock:
+        with self.repo.transaction():
             quiz = self.repo.get('quiz', identifier)
             self.check_revision(quiz, revision)
             target = {('DRAFT','review'): 'UNDER_REVIEW', ('UNDER_REVIEW','approve'): 'APPROVED',
@@ -188,23 +195,26 @@ class QuizService:
                 quiz['approved_revision'] = quiz['revision']
             return self.repo.save('quiz', quiz)
 
-    def publish(self, identifier: str, revision: int) -> dict:
-        with self.repo.lock:
+    def publish(self, identifier: str, revision: int, managed: bool = False) -> dict:
+        with self.repo.transaction():
             quiz = self.repo.get('quiz', identifier)
             self.check_revision(quiz, revision)
             if quiz['status'] == 'PUBLISHED':
                 return quiz
             if quiz['status'] != 'APPROVED' or quiz['approved_revision'] != revision:
                 raise ValueError('Chỉ được xuất bản phiên bản đã phê duyệt.')
-            if quiz['sync_status'] == 'SYNCING':
+            if quiz['sync_status'] == 'SYNCING' and not managed:
                 raise ValueError('Quiz đang được gửi sang portal.')
             quiz.update(sync_status='SYNCING', error=None)
             self.repo.save('quiz', quiz)
         try:
             external_id = self.gateway.publish(quiz)
-            quiz.update(status='PUBLISHED', sync_status='SYNCED', external_id=external_id)
-        except Exception:
-            quiz.update(sync_status='FAILED', error='Chưa gửi được sang portal. Có thể thử xuất bản lại an toàn.')
+            quiz.update(status='PUBLISHED', sync_status='SYNCED', external_id=external_id, published_revision=revision)
+        except Exception as exc:
+            if isinstance(exc, (httpx.TransportError, TimeoutError)):
+                exc = AppError('PORTAL_UNAVAILABLE', 'Portal tạm thời không kết nối được.', retryable=True)
+            quiz.update(sync_status='SYNCING' if managed else 'FAILED',
+                        **failure(exc, 'Chưa gửi được sang portal. Có thể thử xuất bản lại an toàn.'))
         return self.repo.save('quiz', quiz)
 
     @staticmethod
@@ -220,4 +230,15 @@ class DemoPortalService:
         if quiz.get('status') != 'APPROVED' or quiz.get('approved_revision') != quiz.get('revision'):
             raise ValueError('Portal chỉ nhận quiz đã duyệt.')
         identifier = f"portal-{quiz['id']}-{quiz['revision']}"
-        return self.repo.save('portal', {**quiz, 'id': identifier, 'origin_id': quiz['id'], 'received_at': now()})
+        with self.repo.transaction():
+            try:
+                existing = self.repo.get('portal', identifier)
+            except KeyError:
+                existing = None
+            if existing:
+                # Retry metadata may change; the approved content must not.
+                fields = ('revision','approved_revision','title','course','questions','lecture_id','demo')
+                if any(existing.get(field) != quiz.get(field) for field in fields):
+                    raise ValueError('Phiên bản đã xuất bản có nội dung khác. Không được ghi đè.')
+                return existing
+            return self.repo.save('portal', {**quiz, 'id': identifier, 'origin_id': quiz['id'], 'received_at': now()})

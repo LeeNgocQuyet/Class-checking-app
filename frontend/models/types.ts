@@ -6,6 +6,7 @@ export type ErrorInfo = {
   retry_after_seconds?: number | null;
   retry_at?: number | null;
 };
+export type JobStatus = "QUEUED" | "RUNNING" | "RETRY_WAIT" | "SUCCEEDED" | "FAILED";
 export type Question = {
   text: string;
   options: string[];
@@ -27,6 +28,9 @@ export type Lecture = {
   error?: string;
   error_info?: ErrorInfo | null;
   media_name?: string;
+  job_id?: string;
+  job_status?: JobStatus;
+  retry_at?: number | null;
 };
 export type Quiz = {
   id: string;
@@ -42,6 +46,9 @@ export type Quiz = {
   error?: string;
   error_info?: ErrorInfo | null;
   progress?: string;
+  job_id?: string;
+  job_status?: JobStatus;
+  retry_at?: number | null;
   created_at: string;
 };
 export type Health = {
@@ -50,4 +57,5 @@ export type Health = {
   gemini_model: string;
   upload_max_mb: number;
   quiz_question_count: number;
+  worker_online?: boolean;
 };

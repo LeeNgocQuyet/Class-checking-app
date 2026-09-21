@@ -1,41 +1,21 @@
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, BackgroundTasks, UploadFile, File, Form, Header, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .domain import LectureInput, QuizEdit, Revision, QuestionSet
-from .repositories import Repository
-from .infrastructure import MediaProcessor, GroqSpeechToText, GeminiQuizGenerator, HttpDemoPortalGateway
-from .services import LectureService, QuizService, DemoPortalService
 from .config import Settings
 from .errors import AppError
-from .checkpoints import CheckpointSpeechToText
-from .quiz_planning import BudgetedQuizGenerator
+from .bootstrap import build
 
-ROOT = Path(__file__).resolve().parents[1]
 settings = Settings.load()
-DATA = ROOT / 'data'
-repo = Repository(DATA / 'lectureflow.sqlite')
-stt = CheckpointSpeechToText(GroqSpeechToText(settings), repo,
-    {'provider': 'groq', 'model': settings.groq_stt_model, 'prompt_version': 1,
-     'processing_version': 'pcm-mono-16k-v1', 'temperature': 0})
-lectures = LectureService(repo, MediaProcessor(), stt, settings)
-quizzes = QuizService(repo, BudgetedQuizGenerator(GeminiQuizGenerator(settings), repo, settings), HttpDemoPortalGateway(settings))
-portal = DemoPortalService(repo)
+DATA = settings.data_dir
+repo, lectures, quizzes, portal, jobs = build(settings)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    for lecture in repo.list('lecture'):
-        if lecture['status'] in ('QUEUED', 'PROCESSING'):
-            lecture.update(status='FAILED', error='Ứng dụng đã khởi động lại. Hãy thử xử lý lại.')
-            repo.save('lecture', lecture)
-    for quiz in repo.list('quiz'):
-        if quiz['status'] in ('GENERATING','PROCESSING_AI'):
-            quiz.update(status='GENERATION_FAILED', error='Ứng dụng đã khởi động lại. Hãy tạo lại quiz.')
-        if quiz['sync_status'] == 'SYNCING':
-            quiz.update(sync_status='FAILED', error='Kết nối bị gián đoạn. Hãy thử xuất bản lại.')
-        repo.save('quiz', quiz)
+    jobs.recover_legacy(DATA)
     yield
 
 app = FastAPI(title='LectureFlow API', lifespan=lifespan)
@@ -59,7 +39,8 @@ async def missing(request, exc):
 def health():
     return {'ok': True, 'groq_configured': bool(settings.groq_api_key.get_secret_value()),
             'gemini_configured': bool(settings.gemini_api_key.get_secret_value()), 'gemini_model': settings.gemini_model,
-            'upload_max_mb': settings.upload_max_mb, 'quiz_question_count': settings.quiz_question_count}
+            'upload_max_mb': settings.upload_max_mb, 'quiz_question_count': settings.quiz_question_count,
+            'worker_online': jobs.queue.worker_online(settings.worker_lease_seconds)}
 
 @app.get('/api/lectures')
 def list_lectures():
@@ -69,29 +50,28 @@ def list_lectures():
 def get_lecture(identifier: str):
     return repo.get('lecture', identifier)
 
-@app.post('/api/lectures/demo')
-def demo(data: LectureInput, tasks: BackgroundTasks):
-    lecture = lectures.create(data.title, data.course, 'Bài giảng mẫu', True)
-    tasks.add_task(lectures.process, lecture['id'], None)
-    return lecture
+@app.post('/api/lectures/demo', status_code=202)
+def demo(data: LectureInput, idempotency_key: str | None = Header(default=None, min_length=1, max_length=128)):
+    return jobs.demo(data.title, data.course, idempotency_key)
 
-@app.post('/api/lectures/upload')
-async def upload(tasks: BackgroundTasks, title: str = Form(..., min_length=1, max_length=200), course: str = Form('Lập trình web', max_length=200), source: str = Form('upload'), file: UploadFile = File(...)):
+@app.post('/api/lectures/upload', status_code=202)
+async def upload(title: str = Form(..., min_length=1, max_length=200), course: str = Form('Lập trình web', max_length=200), source: str = Form('upload'), file: UploadFile = File(...)):
     async def content():
         while chunk := await file.read(1024*1024):
             yield chunk
     try:
-        lecture, path = await lectures.accept_upload(DATA, title, course, source, Path(file.filename or '').suffix.lower(), content())
+        lecture = await jobs.upload(DATA, title, course, source, Path(file.filename or '').suffix.lower(), content())
     finally:
         await file.close()
-    tasks.add_task(lectures.process, lecture['id'], path)
     return lecture
 
-@app.post('/api/lectures/{identifier}/retry')
-def retry(identifier: str, tasks: BackgroundTasks):
-    lecture, path = lectures.retry(identifier, DATA)
-    tasks.add_task(lectures.process, identifier, path)
-    return lecture
+@app.post('/api/lectures/{identifier}/retry', status_code=202)
+def retry(identifier: str, idempotency_key: str | None = Header(default=None, min_length=1, max_length=128)):
+    return jobs.retry_lecture(identifier, DATA, idempotency_key)
+
+@app.get('/api/jobs/{identifier}')
+def job_status(identifier: str):
+    return jobs.job(identifier)
 
 @app.get('/api/lectures/{identifier}/media')
 def media(identifier: str):
@@ -101,20 +81,20 @@ def media(identifier: str):
 def list_quizzes():
     return repo.list('quiz')
 
-@app.post('/api/lectures/{identifier}/quiz')
-def generate(identifier: str, tasks: BackgroundTasks):
-    quiz = quizzes.start(identifier)
-    if quiz['status'] == 'GENERATING':
-        tasks.add_task(quizzes.generate, quiz['id'])
-    return quiz
+@app.post('/api/lectures/{identifier}/quiz', status_code=202)
+def generate(identifier: str, idempotency_key: str | None = Header(default=None, min_length=1, max_length=128)):
+    return jobs.generate(identifier, idempotency_key)
 
 @app.put('/api/quizzes/{identifier}')
 def edit(identifier: str, data: QuizEdit):
     return quizzes.edit(identifier, data.questions, data.revision)
 
 @app.post('/api/quizzes/{identifier}/{action}')
-def transition(identifier: str, action: str, data: Revision):
-    return quizzes.publish(identifier, data.revision) if action == 'publish' else quizzes.transition(identifier, action, data.revision)
+def transition(identifier: str, action: str, data: Revision,
+               idempotency_key: str | None = Header(default=None, min_length=1, max_length=128)):
+    if action == 'publish':
+        return JSONResponse(status_code=202, content=jobs.publish(identifier, data.revision, idempotency_key))
+    return quizzes.transition(identifier, action, data.revision)
 
 @app.post('/api/demo-portal/quizzes')
 def receive(payload: dict, x_portal_token: str = Header('')):

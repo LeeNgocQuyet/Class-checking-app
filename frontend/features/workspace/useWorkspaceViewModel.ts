@@ -147,9 +147,11 @@ export function useWorkspaceViewModel(models = defaultModels) {
     if (recorded) return upload(recorded, "meeting");
   }
   function retryLecture() {
+    if (lecture?.job_status && ["QUEUED", "RUNNING", "RETRY_WAIT"].includes(lecture.job_status)) return;
     if (lecture) return run(() => models.lectures.retry(lecture.id));
   }
   function generateQuiz() {
+    if (quiz?.job_status && ["QUEUED", "RUNNING", "RETRY_WAIT"].includes(quiz.job_status)) return;
     if (quizRetryRemaining > 0) return;
     if (lecture) return run(() => models.lectures.generateQuiz(lecture.id));
   }
@@ -188,9 +190,11 @@ export function useWorkspaceViewModel(models = defaultModels) {
         lecture.status,
     })),
     generatingQuiz:
-      !!quiz && ["GENERATING", "PROCESSING_AI"].includes(quiz.status),
+      !!quiz && (["GENERATING", "PROCESSING_AI"].includes(quiz.status) ||
+        !!quiz.job_status && ["QUEUED", "RUNNING", "RETRY_WAIT"].includes(quiz.job_status)),
     processingLecture:
-      !!lecture && ["QUEUED", "PROCESSING"].includes(lecture.status),
+      !!lecture && (["QUEUED", "PROCESSING"].includes(lecture.status) ||
+        !!lecture.job_status && ["QUEUED", "RUNNING", "RETRY_WAIT"].includes(lecture.job_status)),
     mediaUrl: lecture ? lectureMediaUrl(lecture.id) : "",
     refresh,
     demo,
