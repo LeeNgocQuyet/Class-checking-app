@@ -2,7 +2,8 @@
 
 M2 dùng một API FastAPI và một worker Python riêng, chung SQLite và thư mục media trên
 cùng máy. Không cần Redis/Celery hoặc dịch vụ cloud. Chưa triển khai M1 (đánh giá model),
-M3 (server/HTTPS), M4 (upload tiếp tục), M5 (bộ đệm thu Meet).
+M3 (server/HTTPS), M5 (bộ đệm thu Meet). M4 đã bổ sung upload tiếp tục;
+xem [RESUMABLE_UPLOAD.md](RESUMABLE_UPLOAD.md). Luồng upload dưới đây mô tả endpoint multipart cũ.
 
 ## Chạy
 
@@ -82,7 +83,7 @@ không phải cam kết worker đang khỏe hoặc dịch vụ AI đang sẵn s�
 - Portal: cùng quiz ID + revision chỉ nhận cùng nội dung đã duyệt. Thay đổi metadata retry
   được chấp nhận, thay đổi nội dung bị từ chối. Không ghi đè bản đã nhận.
 - M2 chưa chống trùng toàn bộ request upload mới: tải file lại tạo bài giảng mới. Khả năng
-  upload tiếp tục và nhận diện từng phần nằm ở M4. Nếu API chết trước khi upload được
+  upload tiếp tục và nhận diện từng phần đã có ở API `/api/uploads` của M4. Với endpoint cũ, nếu API chết trước khi upload được
   xác nhận 202, có thể phải tải lại; trạng thái UPLOADING không được worker tự xử lý.
 
 ## Retry và cấu hình

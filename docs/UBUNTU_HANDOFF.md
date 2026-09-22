@@ -1,5 +1,15 @@
 # Bàn giao sang Ubuntu — 2026-09-22
 
+## Cập nhật sau bàn giao: M4
+
+Người dùng yêu cầu triển khai M4 trước khi tiếp tục M3. Nhánh `codex/resumable-upload`
+được tạo từ origin/main eabe130 (đã có M2), mang theo tài liệu bàn giao này.
+Đã bổ sung upload theo phần, checksum, resume, hoàn tất idempotent, UI progress/pause
+và công cụ dọn phần tạm offline. Đọc `docs/RESUMABLE_UPLOAD.md` và kiểm tra Git/test
+hiện tại. M3 vẫn chưa triển khai; các mục "M4 chưa làm" bên dưới là lịch sử trước
+lần cập nhật này. Không cần triển khai lại M4 khi chuyển Ubuntu; cần nghiệm thu
+Chrome/Ubuntu theo checklist trong tài liệu mới. Chưa push nhánh trong phiên này.
+
 ## Đọc trước khi tiếp tục
 
 Đọc `AGENTS.md`, `README.md`, `docs/AI_RELIABILITY.md` và
