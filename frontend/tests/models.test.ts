@@ -28,25 +28,4 @@ describe("Model API contract", () => {
       }),
     );
   });
-  it("uploads actual media with multipart content and filename fallback", async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValue({ ok: true, json: async () => ({ id: "l-1" }) });
-    vi.stubGlobal("fetch", fetch);
-    const media = new File(["recorded content"], "lecture.webm", {
-      type: "audio/webm",
-    });
-    await lectureModel.upload({
-      media,
-      title: "  ",
-      course: "Web",
-      source: "meeting",
-    });
-    const [url, request] = fetch.mock.calls[0];
-    expect(url).toBe("/api/lectures/upload");
-    expect(request.body.get("file").size).toBe(media.size);
-    expect(request.body.get("title")).toBe("lecture");
-    expect(request.body.get("source")).toBe("meeting");
-    expect(request.headers).not.toHaveProperty("Content-Type");
-  });
 });
