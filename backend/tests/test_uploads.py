@@ -73,6 +73,18 @@ def test_concurrent_parts_and_completion_create_one_job(tmp_path):
         assert db.execute('SELECT COUNT(*) FROM jobs').fetchone()[0] == 1
 
 
+def test_duplicate_part_does_not_replace_file_held_by_a_reader(tmp_path):
+    uploads = service(tmp_path)
+    identifier = uploads.create(manifest([b'abc']), 'key')['id']
+    uploads.put(identifier, 0, b'abc')
+    path = tmp_path / 'uploads' / identifier / '0'
+    before = path.stat().st_ino
+    with path.open('rb') as reader:
+        assert uploads.put(identifier, 0, b'abc')['received'] == [0]
+        assert reader.read() == b'abc'
+    assert path.stat().st_ino == before
+
+
 def test_commit_failure_after_rename_recovers_without_orphan_job(tmp_path, monkeypatch):
     uploads = service(tmp_path)
     identifier = uploads.create(manifest([b'abc']), 'key')['id']

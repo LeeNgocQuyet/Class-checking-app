@@ -81,8 +81,15 @@ class UploadService:
                 output.write(data)
                 output.flush()
                 os.fsync(output.fileno())
-            # Every writer verifies the same immutable hash before replacing this part.
-            temporary.replace(folder / str(index))
+            target = folder / str(index)
+            try:
+                # Atomic create without replacing a part another request is reading.
+                # Temp and destination live on the same local filesystem.
+                os.link(temporary, target)
+            except FileExistsError:
+                if hashlib.sha256(target.read_bytes()).hexdigest() != manifest['hashes'][index]:
+                    # Repair a corrupted part; healthy immutable parts are never replaced.
+                    temporary.replace(target)
         finally:
             temporary.unlink(missing_ok=True)
         return self.status(identifier, verify=False)
