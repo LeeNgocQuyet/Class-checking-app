@@ -1,5 +1,8 @@
 # M4 — Upload tiếp tục sau gián đoạn
 
+Cập nhật M5: bản thu Meet đã có kho IndexedDB để khôi phục với metadata gốc;
+xem [RECORDING_BUFFER.md](RECORDING_BUFFER.md).
+
 M4 chạy được local, không phụ thuộc M3/cloud. Giữ một API, một worker và SQLite
 trên cùng ổ đĩa local. Không thêm Redis, dịch vụ ngoài hoặc dependency mới.
 
@@ -23,10 +26,10 @@ không lưu media hay secret. Key mặc định được suy ra từ manifest n�
 được nếu storage không khả dụng; key thay thế sau hết hạn chỉ bền qua reload khi
 storage khả dụng. Việc chuyển browser/máy không chuyển key thay thế này.
 
-Bản ghi Meet vẫn nằm trong RAM khi trang đang mở. Hãy tải bản ghi dự phòng trước
-khi đóng trang; khi upload bản dự phòng bằng chế độ khác sẽ là phiên mới. M5 mới
-giải quyết lưu capture vào IndexedDB. M4 không khôi phục phần audio chưa gửi hoặc
-chưa được lưu vào file sau khi trình duyệt đóng.
+Bản ghi Meet được M5 lưu từng phần vào IndexedDB. Khôi phục từ danh sách cục bộ
+giữ source/metadata gốc để tiếp tục M4. Nếu upload file dự phòng bằng chế độ khác
+thì đó là phiên mới. Audio chưa được MediaRecorder phát ra hoặc chưa commit vào
+IndexedDB vẫn có thể mất khi trình duyệt đóng; nên tải bản dự phòng khi cần giữ lâu dài.
 
 ## API và tính nhất quán
 

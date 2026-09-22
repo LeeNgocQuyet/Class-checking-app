@@ -1,5 +1,15 @@
 # Bàn giao sang Ubuntu — 2026-09-22
 
+## Cập nhật mới nhất: M5
+
+Nhánh `codex/meet-recording-buffer` được tạo từ M4 chưa push. Đã bổ sung IndexedDB
+để lưu các đoạn Meet, khôi phục/upload giữ metadata M4, cảnh báo partial/quota,
+Web Locks giữa tab và xóa có xác nhận. Đọc `docs/RECORDING_BUFFER.md`.
+M1 chọn model vẫn hoãn; M3 vẫn chưa làm. Các mục M4/M5 chưa làm bên dưới là lịch sử.
+Khi chuyển Ubuntu cần mang theo cả nhánh có M4/M5, `npm ci` để cài dev dependency
+fake-indexeddb nếu chạy test, và nghiệm thu Chrome thật. IndexedDB trên Windows
+không tự chuyển sang Ubuntu; tải bản ghi cần giữ thành file trước khi đổi OS.
+
 ## Cập nhật sau bàn giao: M4
 
 Người dùng yêu cầu triển khai M4 trước khi tiếp tục M3. Nhánh `codex/resumable-upload`
