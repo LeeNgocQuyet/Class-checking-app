@@ -30,7 +30,7 @@ export function CaptureView({ vm }: { vm: CaptureViewModel }) {
           type="checkbox"
           checked={includeMic}
           onChange={(e) => setIncludeMic(e.target.checked)}
-          disabled={recording || preparing}
+          disabled={recording || preparing || vm.saving}
         />
         <Mic size={16} /> {vi.capture.includeMicrophone}
       </label>
@@ -43,11 +43,13 @@ export function CaptureView({ vm }: { vm: CaptureViewModel }) {
         <button
           className="primary"
           onClick={start}
-          disabled={disabled || preparing}
+          disabled={disabled || preparing || vm.saving}
         >
-          {preparing ? vi.capture.preparing : vi.capture.start}
+          {vm.saving ? vi.recordings.saving : preparing ? vi.capture.preparing : vi.capture.start}
         </button>
       )}
+      {(recording || vm.saving) && <p role="status">{vi.recordings.saved(vm.savedBytes)}</p>}
+      {vm.storageNotice && <p className="notice">{vm.storageNotice}</p>}
       {error && (
         <div className="error" role="alert">
           {error}

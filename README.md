@@ -68,6 +68,12 @@ Sau mất mạng/reload, chọn lại cùng file, tiêu đề, môn học và ch
 trong 7 ngày. Hoàn tất lại không tạo trùng bài giảng. Xem [M4 — upload tiếp tục](docs/RESUMABLE_UPLOAD.md)
 để biết giới hạn, dọn file tạm và các bước nghiệm thu trên Ubuntu.
 
+M5 lưu các đoạn thu Meet vào IndexedDB. Sau reload, mở **Bản ghi lưu trên trình duyệt**
+để tải bản dự phòng hoặc khôi phục và gửi lên với metadata cũ. Bản ghi giữ lại sau
+upload cho đến khi bạn xóa; bản bị ngắt có thể thiếu đoạn cuối. Xem
+[M5 — bộ đệm bản ghi](docs/RECORDING_BUFFER.md), đặc biệt lưu ý dữ liệu browser
+không tự chuyển từ Windows sang Ubuntu.
+
 ## Kiến trúc và trạng thái
 
 `frontend/features/lecture` quản lý capture; `frontend/features/quiz` quản lý kiểm duyệt. Next.js proxy `/api` đến FastAPI, không chứa key.
@@ -102,7 +108,7 @@ npm.cmd run build
 ## Giới hạn đã biết
 
 - Một tiến trình API và một worker riêng, một giảng viên, chưa đăng nhập. Chỉ bind localhost; chưa sẵn sàng public.
-- Hàng đợi bền vững dùng SQLite local; chưa hỗ trợ vận hành nhiều worker với quota chia sẻ. Upload mới hỗ trợ tiếp tục; capture chưa lưu vào IndexedDB khi đóng trang.
+- Hàng đợi bền vững dùng SQLite local; chưa hỗ trợ vận hành nhiều worker với quota chia sẻ. Upload hỗ trợ tiếp tục; capture phục hồi được các đoạn đã commit IndexedDB, chưa bảo đảm giữ đoạn cuối khi browser crash.
 - Source ID hợp lệ không chứng minh ngữ nghĩa câu hỏi đúng; giảng viên phải kiểm tra.
 - Chunk audio 90 giây chưa có overlap, câu nói tại ranh giới có thể bị cắt. Chưa diarization, PDF/slide, analytics hoặc lịch sinh quiz.
 - Portal mô phỏng cùng backend nhưng giao tiếp qua HTTP và interface riêng. Đóng quiz là trạng thái nội bộ, chưa đồng bộ đóng sang portal.

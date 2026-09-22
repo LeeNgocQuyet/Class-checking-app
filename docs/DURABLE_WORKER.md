@@ -2,7 +2,7 @@
 
 M2 dùng một API FastAPI và một worker Python riêng, chung SQLite và thư mục media trên
 cùng máy. Không cần Redis/Celery hoặc dịch vụ cloud. Chưa triển khai M1 (đánh giá model),
-M3 (server/HTTPS), M5 (bộ đệm thu Meet). M4 đã bổ sung upload tiếp tục;
+M3 (server/HTTPS). M5 đã bổ sung [bộ đệm thu Meet](RECORDING_BUFFER.md). M4 đã bổ sung upload tiếp tục;
 xem [RESUMABLE_UPLOAD.md](RESUMABLE_UPLOAD.md). Luồng upload dưới đây mô tả endpoint multipart cũ.
 
 ## Chạy

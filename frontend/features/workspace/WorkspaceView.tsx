@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { labels, time } from "@/lib/presentation";
 import Capture from "@/features/lecture/Capture";
+import { SavedRecordingsView } from "@/features/lecture/SavedRecordingsView";
 import Review from "@/features/quiz/Review";
 import ProcessingError from "@/features/lecture/ProcessingError";
 import type { WorkspaceViewModel } from "./useWorkspaceViewModel";
@@ -153,6 +154,12 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
           </span>
         </header>
         <main>
+          {vm.savedRecordings.drafts.length > 0 && (
+            <div className="notice">
+              {vi.recordings.found(vm.savedRecordings.drafts.length)}{" "}
+              <button onClick={() => openModal("meeting")}>{vi.recordings.open}</button>
+            </div>
+          )}
           {health?.worker_online === false && (
             <div className="notice" role="status">{vi.processingError.workerOffline}</div>
           )}
@@ -557,7 +564,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
               <input
                 maxLength={200}
                 value={title}
-                disabled={busy}
+                disabled={busy || captureActive}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={vi.home.lecturePlaceholder}
               />
@@ -567,7 +574,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
               <input
                 maxLength={200}
                 value={course}
-                disabled={busy}
+                disabled={busy || captureActive}
                 onChange={(e) => setCourse(e.target.value)}
               />
             </label>
@@ -599,14 +606,17 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                 </button>
               </>
             ) : (
-              <Capture
+                <Capture
+                  title={title}
+                  course={course}
+                  uploadMaxMb={uploadMaxMb}
                 onActive={setCaptureActive}
                 disabled={busy}
                 onCapture={captureCompleted}
               />
             )}
             {recorded && !busy && (
-              <button className="full" onClick={retryRecording}>
+                <button className="full" disabled={captureActive} onClick={retryRecording}>
                 {vi.home.retryRecording}
               </button>
             )}
@@ -617,6 +627,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
               </div>
             )}
             <p className="modal-footnote">{vi.upload.hint}</p>
+            <SavedRecordingsView vm={vm.savedRecordings} disabled={busy || captureActive} />
             {error && <div className="error">{error}</div>}
             <p className="modal-footnote">{vi.home.realRecordingNotice}</p>
           </section>

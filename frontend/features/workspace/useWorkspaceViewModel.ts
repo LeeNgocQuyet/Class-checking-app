@@ -9,6 +9,8 @@ import {
 } from "@/models/api";
 import type { Lecture, Quiz, Health } from "@/models/types";
 import { useProcessingErrorViewModel } from "@/features/lecture/useProcessingErrorViewModel";
+import { recordingStore, type RecordingDraft } from "@/models/recordings";
+import { useSavedRecordingsViewModel } from "@/features/lecture/useSavedRecordingsViewModel";
 export type WorkspaceTab = "dashboard" | "lectures" | "review";
 const defaultModels = { lectures: lectureModel, quizzes: quizModel };
 export function useWorkspaceViewModel(models = defaultModels) {
@@ -27,6 +29,7 @@ export function useWorkspaceViewModel(models = defaultModels) {
   const [loaded, setLoaded] = useState(false);
   const [captureActive, setCaptureActive] = useState(false);
   const [recorded, setRecorded] = useState<File | null>(null);
+  const [recordedDraft, setRecordedDraft] = useState<RecordingDraft | undefined>();
   const [uploadProgress, setUploadProgress] = useState("");
   const uploadController = useRef<AbortController | null>(null);
   const mounted = useRef(false);
@@ -80,7 +83,7 @@ export function useWorkspaceViewModel(models = defaultModels) {
       setBusy(false);
     }
   }
-  async function upload(media: File, source: UploadSource = "upload") {
+  async function upload(media: File, source: UploadSource = "upload", draft?: RecordingDraft) {
     if (media.size > (health?.upload_max_mb ?? 250) * 1024 * 1024) {
       setError(vi.home.uploadTooLarge(health?.upload_max_mb ?? 250));
       return;
@@ -91,14 +94,19 @@ export function useWorkspaceViewModel(models = defaultModels) {
       try {
         const lecture = await models.lectures.upload({
           media,
-          title,
-          course,
+          title: draft?.title ?? title,
+          course: draft?.course ?? course,
           source,
           onProgress: setUploadProgress,
           signal: controller.signal,
         });
+        if (draft) {
+          try { await recordingStore.markUploaded(draft.id, lecture.id); }
+          catch { setError(vi.recordings.markFailed); }
+        }
         setModal(false);
         setRecorded(null);
+        setRecordedDraft(undefined);
         setFile(null);
         setSelected(lecture.id);
       } catch (error) {
@@ -110,6 +118,7 @@ export function useWorkspaceViewModel(models = defaultModels) {
       }
     });
   }
+  const savedRecordings = useSavedRecordingsViewModel((media, draft) => upload(media, "meeting", draft));
   async function demo() {
     await run(async () => {
       const lecture = await models.lectures.createDemo(
@@ -151,15 +160,23 @@ export function useWorkspaceViewModel(models = defaultModels) {
   function closeModal() {
     if (!busy && !captureActive) setModal(false);
   }
-  function captureCompleted(media: File) {
+  function captureCompleted(media: File, draft?: RecordingDraft) {
     setRecorded(media);
-    void upload(media, "meeting");
+    setRecordedDraft(draft);
+    void upload(media, "meeting", draft);
+  }
+  function captureActivity(active: boolean) {
+    setCaptureActive(active);
+    if (active) {
+      setRecorded(null);
+      setRecordedDraft(undefined);
+    }
   }
   function uploadSelected() {
     if (file) return upload(file);
   }
   function retryRecording() {
-    if (recorded) return upload(recorded, "meeting");
+    if (recorded) return upload(recorded, "meeting", recordedDraft);
   }
   function retryLecture() {
     if (lecture?.job_status && ["QUEUED", "RUNNING", "RETRY_WAIT"].includes(lecture.job_status)) return;
@@ -190,6 +207,7 @@ export function useWorkspaceViewModel(models = defaultModels) {
     loaded,
     captureActive,
     recorded,
+    savedRecordings,
     lecture,
     quiz,
     activeQuiz,
@@ -230,7 +248,7 @@ export function useWorkspaceViewModel(models = defaultModels) {
     setTitle,
     setCourse,
     setFile,
-    setCaptureActive,
+    setCaptureActive: captureActivity,
   };
 }
 export type WorkspaceViewModel = ReturnType<typeof useWorkspaceViewModel>;
