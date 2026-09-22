@@ -1,17 +1,20 @@
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .domain import LectureInput, QuizEdit, Revision, QuestionSet
 from .config import Settings
 from .errors import AppError
 from .bootstrap import build
+from .uploads import UploadService, UploadManifest, CHUNK_SIZE
 
 settings = Settings.load()
 DATA = settings.data_dir
 repo, lectures, quizzes, portal, jobs = build(settings)
+uploads = UploadService(jobs)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -64,6 +67,27 @@ async def upload(title: str = Form(..., min_length=1, max_length=200), course: s
     finally:
         await file.close()
     return lecture
+
+@app.post('/api/uploads', status_code=201)
+def create_upload(data: UploadManifest, idempotency_key: str = Header(min_length=1, max_length=128)):
+    return uploads.create(data, idempotency_key)
+
+@app.get('/api/uploads/{identifier}')
+def upload_status(identifier: str):
+    return uploads.status(identifier)
+
+@app.put('/api/uploads/{identifier}/chunks/{index}')
+async def upload_chunk(identifier: str, index: int, request: Request):
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > CHUNK_SIZE:
+            raise AppError('CHUNK_TOO_LARGE', 'Mỗi phần tối đa 1 MB.', status=413)
+        data.extend(chunk)
+    return await run_in_threadpool(uploads.put, identifier, index, bytes(data))
+
+@app.post('/api/uploads/{identifier}/complete', status_code=202)
+def complete_upload(identifier: str):
+    return uploads.complete(identifier)
 
 @app.post('/api/lectures/{identifier}/retry', status_code=202)
 def retry(identifier: str, idempotency_key: str | None = Header(default=None, min_length=1, max_length=128)):
