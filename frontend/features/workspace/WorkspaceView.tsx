@@ -557,6 +557,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
               <input
                 maxLength={200}
                 value={title}
+                disabled={busy}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={vi.home.lecturePlaceholder}
               />
@@ -566,6 +567,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
               <input
                 maxLength={200}
                 value={course}
+                disabled={busy}
                 onChange={(e) => setCourse(e.target.value)}
               />
             </label>
@@ -578,6 +580,7 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                   <small>{vi.home.recordingHint}</small>
                   <input
                     type="file"
+                    disabled={busy}
                     accept=".mp3,.mp4,.webm,.wav,.m4a"
                     onChange={(e) => setFile(e.target.files?.[0] || null)}
                   />
@@ -607,6 +610,13 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
                 {vi.home.retryRecording}
               </button>
             )}
+            {vm.uploadProgress && (
+              <div role="status">
+                <p>{vm.uploadProgress}</p>
+                <button onClick={vm.pauseUpload}>{vi.upload.pause}</button>
+              </div>
+            )}
+            <p className="modal-footnote">{vi.upload.hint}</p>
             {error && <div className="error">{error}</div>}
             <p className="modal-footnote">{vi.home.realRecordingNotice}</p>
           </section>

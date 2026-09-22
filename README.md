@@ -63,6 +63,11 @@ STT/quiz để lần thử lại dùng các phần đã hoàn thành. Xem [cấu
 
 Bản đầu xử lý sau khi dừng, không tạo transcript trực tiếp trong lúc thu. Tối đa 10 phút mỗi lần thu; upload tối đa 250 MB. Có thể tải MP3/MP4/WAV/M4A/WebM thay thế. Chỉ chọn microphone nếu muốn ghi nó; tắt checkbox không ảnh hưởng mic đang dùng trong Meet.
 
+Upload hiện chia thành phần 1 MiB có checksum, hiển thị tiến độ và cho tạm dừng.
+Sau mất mạng/reload, chọn lại cùng file, tiêu đề, môn học và chế độ để tiếp tục
+trong 7 ngày. Hoàn tất lại không tạo trùng bài giảng. Xem [M4 — upload tiếp tục](docs/RESUMABLE_UPLOAD.md)
+để biết giới hạn, dọn file tạm và các bước nghiệm thu trên Ubuntu.
+
 ## Kiến trúc và trạng thái
 
 `frontend/features/lecture` quản lý capture; `frontend/features/quiz` quản lý kiểm duyệt. Next.js proxy `/api` đến FastAPI, không chứa key.
@@ -97,7 +102,7 @@ npm.cmd run build
 ## Giới hạn đã biết
 
 - Một tiến trình API và một worker riêng, một giảng viên, chưa đăng nhập. Chỉ bind localhost; chưa sẵn sàng public.
-- Hàng đợi bền vững dùng SQLite local; chưa hỗ trợ vận hành nhiều worker với quota chia sẻ hoặc upload tiếp tục.
+- Hàng đợi bền vững dùng SQLite local; chưa hỗ trợ vận hành nhiều worker với quota chia sẻ. Upload mới hỗ trợ tiếp tục; capture chưa lưu vào IndexedDB khi đóng trang.
 - Source ID hợp lệ không chứng minh ngữ nghĩa câu hỏi đúng; giảng viên phải kiểm tra.
 - Chunk audio 90 giây chưa có overlap, câu nói tại ranh giới có thể bị cắt. Chưa diarization, PDF/slide, analytics hoặc lịch sinh quiz.
 - Portal mô phỏng cùng backend nhưng giao tiếp qua HTTP và interface riêng. Đóng quiz là trạng thái nội bộ, chưa đồng bộ đóng sang portal.

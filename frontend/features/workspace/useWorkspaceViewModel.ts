@@ -27,6 +27,8 @@ export function useWorkspaceViewModel(models = defaultModels) {
   const [loaded, setLoaded] = useState(false);
   const [captureActive, setCaptureActive] = useState(false);
   const [recorded, setRecorded] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState("");
+  const uploadController = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const requestId = useRef(0);
   const pending = useRef(false);
@@ -35,6 +37,7 @@ export function useWorkspaceViewModel(models = defaultModels) {
     return () => {
       mounted.current = false;
       requestId.current++;
+      uploadController.current?.abort();
     };
   }, []);
   const refresh = useCallback(async () => {
@@ -83,16 +86,28 @@ export function useWorkspaceViewModel(models = defaultModels) {
       return;
     }
     await run(async () => {
-      const lecture = await models.lectures.upload({
-        media,
-        title,
-        course,
-        source,
-      });
-      setModal(false);
-      setRecorded(null);
-      setFile(null);
-      setSelected(lecture.id);
+      const controller = new AbortController();
+      uploadController.current = controller;
+      try {
+        const lecture = await models.lectures.upload({
+          media,
+          title,
+          course,
+          source,
+          onProgress: setUploadProgress,
+          signal: controller.signal,
+        });
+        setModal(false);
+        setRecorded(null);
+        setFile(null);
+        setSelected(lecture.id);
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error(vi.upload.paused);
+        throw error;
+      } finally {
+        uploadController.current = null;
+        setUploadProgress("");
+      }
     });
   }
   async function demo() {
@@ -169,6 +184,8 @@ export function useWorkspaceViewModel(models = defaultModels) {
     course,
     file,
     busy,
+    uploadProgress,
+    pauseUpload: () => uploadController.current?.abort(),
     error,
     loaded,
     captureActive,

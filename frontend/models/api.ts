@@ -1,5 +1,6 @@
 import { api } from "@/lib/http";
 import type { Health, Lecture, Question, Quiz } from "./types";
+import { resumableUpload } from "./resumableUpload";
 
 export type QuizAction = "review" | "reject" | "approve" | "publish" | "close";
 export type UploadSource = "upload" | "meeting";
@@ -8,6 +9,8 @@ export type UploadInput = {
   title: string;
   course: string;
   source: UploadSource;
+  onProgress?: (message: string) => void;
+  signal?: AbortSignal;
 };
 
 // Model data access: only this module knows the application's API endpoints.
@@ -19,14 +22,7 @@ export const lectureModel = {
       method: "POST",
       body: JSON.stringify({ title, course }),
     }),
-  upload: ({ media, title, course, source }: UploadInput) => {
-    const form = new FormData();
-    form.set("file", media);
-    form.set("title", title.trim() || media.name.replace(/\.[^.]+$/, ""));
-    form.set("course", course);
-    form.set("source", source);
-    return api<Lecture>("/lectures/upload", { method: "POST", body: form });
-  },
+  upload: resumableUpload,
   retry: (id: string) =>
     api<Lecture>(`/lectures/${id}/retry`, { method: "POST" }),
   generateQuiz: (id: string) =>

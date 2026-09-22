@@ -1,5 +1,17 @@
 /** Text giao diện tiếng Việt. Dữ liệu người dùng và mã API không nằm trong file này. */
 export const vi = {
+  upload: {
+    checking: "Đang kiểm tra file để tiếp tục tải lên…",
+    progress: (done: number, total: number) => `Đã tải ${done}/${total} phần (${Math.round(done / total * 100)}%)`,
+    finishing: "Đang hoàn tất file và đưa vào hàng đợi…",
+    interrupted: "Kết nối bị gián đoạn. Hãy thử lại với cùng file, tiêu đề và môn học để tiếp tục phần còn thiếu.",
+    hint: "Có thể tiếp tục tải sau gián đoạn trong 7 ngày. Nếu tải lại trang, chọn lại cùng file, tiêu đề và môn học. Với bản ghi Meet, hãy tải bản dự phòng trước khi đóng trang.",
+    empty: "File trống.",
+    format: "Chọn file MP3, MP4, WebM, WAV hoặc M4A.",
+    protocol: "Cấu hình upload đã thay đổi. Hãy tải lại trang.",
+    pause: "Tạm dừng tải lên",
+    paused: "Đã dừng chờ tải lên. Nhấn tải lại để tiếp tục; nếu server đã nhận đủ, bài giảng sẽ xuất hiện trong danh sách.",
+  },
   common: {
     brandName: "lecture",
     brandSuffix: "flow",
