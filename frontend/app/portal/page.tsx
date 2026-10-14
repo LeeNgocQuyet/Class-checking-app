@@ -1,4 +1,4 @@
-import PortalScreen from "@/features/portal/PortalScreen";
+import { AuthGate } from "@/features/auth/AuthGate";
 export default function PortalPage() {
-  return <PortalScreen />;
+  return <AuthGate page="portal" />;
 }

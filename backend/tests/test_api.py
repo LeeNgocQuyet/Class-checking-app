@@ -9,6 +9,7 @@ from app.infrastructure import MediaProcessor, GroqSpeechToText, MockQuizGenerat
 from app.config import Settings
 from app.job_service import JobService
 from app.worker import Worker
+from app.auth import AuthService
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
@@ -23,7 +24,11 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main,'quizzes',QuizService(repo,MockQuizGenerator(),Gateway()))
     monkeypatch.setattr(main,'jobs',JobService(repo,main.lectures,main.quizzes,Settings(data_dir=tmp_path)))
     monkeypatch.delenv('GROQ_API_KEY',raising=False)
+    AuthService(repo).create_user('admin@example.test', 'long-demo-password', 'admin')
     with TestClient(main.app) as client:
+        session = client.post('/api/auth/login', json={
+            'email': 'admin@example.test', 'password': 'long-demo-password'}).json()
+        client.headers.update({'X-CSRF-Token': session['csrf_token']})
         yield client
 
 def test_api_approval_and_validation(client):
@@ -66,10 +71,11 @@ def test_empty_and_unsupported_uploads(client):
 
 def test_api_errors_keep_detail_and_add_structured_info(client, monkeypatch):
     from app.errors import AppError
+    lecture = client.post('/api/lectures/demo', json={'title': 'HTTP'}).json()
     def rate_limited(*args):
         raise AppError('AI_RATE_LIMITED', 'Chờ quota', retryable=True, retry_after_seconds=30, status=429)
     monkeypatch.setattr(main.jobs, 'retry_lecture', rate_limited)
-    response = client.post('/api/lectures/test/retry')
+    response = client.post(f"/api/lectures/{lecture['id']}/retry")
     assert response.status_code == 429
     body = response.json()
     assert body['detail'] == body['error']['message'] == 'Chờ quota'

@@ -19,9 +19,10 @@ class LectureService:
         self.repo, self.media, self.stt = repo, media, stt
         self.settings = settings or Settings.load()
 
-    def create(self, title: str, course: str, source: str, demo: bool = False, status: str = 'QUEUED') -> dict:
+    def create(self, title: str, course: str, source: str, demo: bool = False, status: str = 'QUEUED', owner_id: str | None = None) -> dict:
         return self.repo.save('lecture', {'id': uuid4().hex, 'title': title, 'course': course, 'source': source,
-            'demo': demo, 'status': status, 'progress': 'Đang chờ xử lý', 'segments': [], 'created_at': now(), 'error': None})
+            'demo': demo, 'status': status, 'progress': 'Đang chờ xử lý', 'segments': [], 'created_at': now(), 'error': None,
+            'owner_id': owner_id})
 
     def playback_file(self, identifier: str, root: Path) -> Path:
         lecture = self.repo.get('lecture', identifier)
@@ -31,10 +32,10 @@ class LectureService:
         return self.media.prepare_playback(source)
 
     async def accept_upload(self, root: Path, title: str, course: str, source: str, suffix: str,
-                            chunks: AsyncIterator[bytes], on_accept=None) -> tuple[dict, Path]:
+                            chunks: AsyncIterator[bytes], on_accept=None, owner_id: str | None = None) -> tuple[dict, Path]:
         if suffix not in ('.mp3','.mp4','.webm','.wav','.m4a'):
             raise ValueError('Chọn file MP3, MP4, WebM, WAV hoặc M4A.')
-        lecture = self.create(title, course, 'Google Meet / Chrome' if source == 'meeting' else 'Tải lên', status='UPLOADING')
+        lecture = self.create(title, course, 'Google Meet / Chrome' if source == 'meeting' else 'Tải lên', status='UPLOADING', owner_id=owner_id)
         folder = root / 'media' / lecture['id']
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / ('original' + suffix)
@@ -134,7 +135,8 @@ class QuizService:
                     return self.repo.save('quiz', quiz)
                 return quiz
             return self.repo.save('quiz', {'id': uuid4().hex, 'lecture_id': lecture_id, 'title': lecture['title'],
-                'course': lecture['course'], 'demo': lecture['demo'], 'status': 'GENERATING', 'revision': 1,
+                'course': lecture['course'], 'demo': lecture['demo'], 'owner_id': lecture.get('owner_id'),
+                'status': 'GENERATING', 'revision': 1,
                 'approved_revision': None, 'questions': [], 'sync_status': 'NOT_SYNCED', 'external_id': None,
                 'error': None, 'created_at': now()})
 

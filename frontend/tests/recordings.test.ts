@@ -5,6 +5,7 @@ import {
   recoverRecording,
   RECORDING_DB,
   withRecordingLock,
+  setRecordingIdentity,
 } from "@/models/recordings";
 import { installRecordingBrowser } from "./recording-test-support";
 import { IDBObjectStore } from "fake-indexeddb";
@@ -89,6 +90,34 @@ it("keeps the original after upload and explicitly deletes only the selected rec
   expect((await recordingStore.list()).map((row) => row.id)).toEqual(["r2"]);
   await expect(recordingStore.read("r1")).rejects.toThrow();
   expect(await (await recordingStore.read("r2")).file.text()).toBe("two");
+});
+
+it("keeps browser recordings separate when accounts switch", async () => {
+  await create("owner-a");
+  await recordingStore.append("owner-a", 0, new Blob(["private audio"]));
+  setRecordingIdentity({ id: "another-user", role: "user" });
+  expect(await recordingStore.list()).toEqual([]);
+  await expect(recordingStore.read("owner-a")).rejects.toThrow();
+  await expect(recordingStore.remove("owner-a")).rejects.toThrow();
+  setRecordingIdentity({ id: "test-user", role: "user" });
+  expect(await (await recordingStore.read("owner-a")).file.text()).toBe("private audio");
+});
+
+it("shows pre-login recordings only to the administrator", async () => {
+  const draft = await create("legacy");
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open(RECORDING_DB, 1);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("recordings", "readwrite");
+      tx.objectStore("recordings").put({ ...draft, ownerId: undefined });
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+  expect(await recordingStore.list()).toEqual([]);
+  setRecordingIdentity({ id: "admin", role: "admin" });
+  expect((await recordingStore.list()).map((row) => row.id)).toEqual(["legacy"]);
 });
 
 it("rejects a corrupted missing chunk instead of silently producing truncated audio", async () => {

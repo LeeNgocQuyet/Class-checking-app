@@ -30,7 +30,7 @@ class UploadService:
         self.repo = jobs.repo
         self.root = jobs.settings.data_dir
 
-    def create(self, manifest: UploadManifest, key: str):
+    def create(self, manifest: UploadManifest, key: str, owner_id: str | None = None):
         if manifest.size > self.jobs.settings.upload_max_mb * CHUNK_SIZE:
             raise AppError('UPLOAD_TOO_LARGE', 'File vượt giới hạn upload.', status=413)
         if len(manifest.hashes) != (manifest.size + CHUNK_SIZE - 1) // CHUNK_SIZE:
@@ -39,8 +39,9 @@ class UploadService:
             return self.repo.save('upload', {
                 'id': uuid4().hex, 'manifest': manifest.model_dump(), 'status': 'OPEN',
                 'lecture_id': uuid4().hex, 'expires_at': self.repo.clock() + SESSION_SECONDS,
+                'owner_id': owner_id,
             })
-        session = self.jobs.command('upload_session', key, manifest.model_dump(), 'upload', create)
+        session = self.jobs.command(f'upload_session:{owner_id}', key, manifest.model_dump(), 'upload', create)
         return self.status(session['id'])
 
     def session(self, identifier):
@@ -128,6 +129,7 @@ class UploadService:
                     'source': 'Google Meet / Chrome' if manifest['source'] == 'meeting' else 'Tải lên',
                     'demo': False, 'status': 'QUEUED', 'progress': 'Đang chờ xử lý',
                     'segments': [], 'created_at': now(), 'error': None, 'media_name': final.name,
+                    'owner_id': session.get('owner_id'),
                 }
                 result = self.jobs.bind('transcribe', lecture)
                 session['status'] = 'COMPLETED'

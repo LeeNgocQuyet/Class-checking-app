@@ -6,6 +6,8 @@ import sys
 import time
 from pathlib import Path
 import httpx
+from app.auth import AuthService
+from app.repositories import Repository
 
 
 def test_api_can_stop_while_cli_worker_completes_jobs(tmp_path):
@@ -16,6 +18,8 @@ def test_api_can_stop_while_cli_worker_completes_jobs(tmp_path):
     base = f'http://127.0.0.1:{port}'
     env = {**os.environ, 'DATA_DIR':str(tmp_path), 'GROQ_API_KEY':'', 'GEMINI_API_KEY':'',
            'PORTAL_URL':base+'/api/demo-portal/quizzes', 'PORTAL_TOKEN':'isolated-test-only'}
+    AuthService(Repository(tmp_path / 'lectureflow.sqlite')).create_user(
+        'admin@example.test', 'long-demo-password', 'admin')
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     processes = []
     def api():
@@ -42,6 +46,9 @@ def test_api_can_stop_while_cli_worker_completes_jobs(tmp_path):
     try:
         server = api()
         with httpx.Client(base_url=base, timeout=5) as client:
+            session = client.post('/api/auth/login', json={
+                'email': 'admin@example.test', 'password': 'long-demo-password'}).json()
+            client.headers.update({'X-CSRF-Token': session['csrf_token']})
             accepted = client.post('/api/lectures/demo', json={'title':'Explicit CLI demo'},
                                    headers={'Idempotency-Key':'cli-demo'})
             assert accepted.status_code == 202
