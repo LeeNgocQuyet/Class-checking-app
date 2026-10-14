@@ -137,11 +137,17 @@ def test_corrupted_part_never_enqueues(tmp_path):
 
 def test_http_validation_limits_and_actual_bytes(tmp_path, monkeypatch):
     import app.main as main
+    from app.auth import AuthService
     uploads = service(tmp_path)
     monkeypatch.setattr(main, 'uploads', uploads)
     monkeypatch.setattr(main, 'jobs', uploads.jobs)
+    monkeypatch.setattr(main, 'repo', uploads.repo)
     monkeypatch.setattr(main, 'DATA', tmp_path)
+    AuthService(uploads.repo).create_user('admin@example.test', 'long-demo-password', 'admin')
     with TestClient(main.app) as client:
+        session = client.post('/api/auth/login', json={
+            'email': 'admin@example.test', 'password': 'long-demo-password'}).json()
+        client.headers.update({'X-CSRF-Token': session['csrf_token']})
         payload = manifest([b'abc']).model_dump()
         assert client.post('/api/uploads', json=payload).status_code == 422
         headers = {'Idempotency-Key': 'key'}

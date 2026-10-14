@@ -1,4 +1,4 @@
-import WorkspaceScreen from "@/features/workspace/WorkspaceScreen";
+import { AuthGate } from "@/features/auth/AuthGate";
 export default function HomePage() {
-  return <WorkspaceScreen />;
+  return <AuthGate page="workspace" />;
 }

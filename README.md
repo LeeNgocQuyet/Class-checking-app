@@ -9,10 +9,21 @@ Yêu cầu Node.js 20.9+ và Python 3.11+. Môi trường hiện tại đã dùn
 ```powershell
 cd C:\project\duan
 .\setup.ps1
-.\start-demo.ps1
 ```
 
 Mở http://127.0.0.1:3000. Portal: http://127.0.0.1:3000/portal. API docs: http://127.0.0.1:8000/docs.
+Trước lần chạy đầu, tạo tài khoản quản trị (mật khẩu được nhập kín, tối thiểu 12 ký tự):
+
+```powershell
+cd C:\project\duan\backend
+..\.venv\Scripts\python.exe -m app.auth create-user --email ban@example.com --role admin
+cd ..
+.\start-demo.ps1
+```
+
+Để thêm người dùng thường, chạy cùng lệnh với `--role user` và email khác. Dữ liệu cũ chưa có chủ sở hữu sẽ được gán cho tài khoản admin đầu tiên. Mỗi người dùng chỉ thấy bài giảng, quiz, job, audio, upload và portal demo của mình; admin thấy tất cả. `course` vẫn chỉ là nhãn văn bản, không có bảng khóa học hay phân quyền theo lớp.
+Người vận hành có thể đặt lại mật khẩu bằng `python -m app.auth set-password --email ...` hoặc khóa tài khoản bằng `python -m app.auth disable-user --email ...`; cả hai thao tác đều thu hồi phiên đang đăng nhập. Không thể khóa admin cuối cùng.
+Chi tiết về quyền, phiên và bản ghi lưu trong trình duyệt: [Tài khoản và quyền truy cập](docs/AUTH.md).
 Script khởi động cả API và worker. Nếu chính sách PowerShell chặn script, chạy riêng ba terminal:
 
 ```powershell
@@ -107,7 +118,7 @@ npm.cmd run build
 
 ## Giới hạn đã biết
 
-- Một tiến trình API và một worker riêng, một giảng viên, chưa đăng nhập. Chỉ bind localhost; chưa sẵn sàng public.
+- Một tiến trình API và một worker riêng trên máy local. Có tài khoản `user`/`admin` và quyền sở hữu theo bài giảng; chưa có SSO hoặc quản lý lớp học. Chỉ bind localhost; chưa sẵn sàng public.
 - Hàng đợi bền vững dùng SQLite local; chưa hỗ trợ vận hành nhiều worker với quota chia sẻ. Upload hỗ trợ tiếp tục; capture phục hồi được các đoạn đã commit IndexedDB, chưa bảo đảm giữ đoạn cuối khi browser crash.
 - Source ID hợp lệ không chứng minh ngữ nghĩa câu hỏi đúng; giảng viên phải kiểm tra.
 - Chunk audio 90 giây chưa có overlap, câu nói tại ranh giới có thể bị cắt. Chưa diarization, PDF/slide, analytics hoặc lịch sinh quiz.

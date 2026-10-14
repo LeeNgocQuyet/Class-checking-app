@@ -1,5 +1,8 @@
 # Bàn giao sang Ubuntu — 2026-09-22
 
+> Tài liệu này ghi lại trạng thái tại thời điểm bàn giao. Phạm vi đăng nhập đã
+> được mở rộng sau đó; xem [AUTH.md](AUTH.md) và README cho cách chạy hiện tại.
+
 ## Đọc trước khi tiếp tục
 
 Đọc `AGENTS.md`, `README.md`, `docs/AI_RELIABILITY.md` và
