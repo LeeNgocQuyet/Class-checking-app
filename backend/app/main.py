@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .domain import LectureInput, QuizEdit, Revision, QuestionSet
 from pydantic import BaseModel, Field
 from .auth import AuthService, COOKIE_NAME, SESSION_SECONDS
-from .config import Settings
+from .config import Settings, is_local_host
 from .errors import AppError
 from .bootstrap import build
 from .uploads import UploadService, UploadManifest, CHUNK_SIZE
@@ -40,6 +40,37 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title='LectureFlow API', lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=[x.strip() for x in settings.frontend_origins.split(',') if x.strip()], allow_methods=['*'], allow_headers=['*'])
+
+
+class PublicAccessGuard:
+    def __init__(self, wrapped):
+        self.wrapped = wrapped
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] == 'http':
+            request = Request(scope)
+            # ASGI's server address catches a directly exposed API even with a forged Host.
+            # The Host check also catches ordinary reverse-proxy setups.
+            server = scope.get('server')
+            bound_host = server[0] if server else None
+            request_host = request.url.hostname
+            external = any(host and host != 'testserver' and not is_local_host(host)
+                           for host in (bound_host, request_host))
+            if external:
+                try:
+                    settings.require_public_security()
+                except ValueError:
+                    await JSONResponse(status_code=503, content={
+                        'detail': 'Public access is not safely configured.'})(scope, receive, send)
+                    return
+                if request.url.scheme != 'https':
+                    await JSONResponse(status_code=403, content={
+                        'detail': 'HTTPS is required for public access.'})(scope, receive, send)
+                    return
+        await self.wrapped(scope, receive, send)
+
+
+app.add_middleware(PublicAccessGuard)
 
 
 @app.post('/api/auth/login')

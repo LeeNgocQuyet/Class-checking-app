@@ -48,3 +48,27 @@ mật giữa những người cùng dùng hệ điều hành; mỗi người nê
 Đăng nhập và phân quyền là bước bảo vệ dữ liệu nội bộ, chưa bao gồm các yêu cầu
 để triển khai production như SSO, reset mật khẩu tự phục vụ, HTTPS/deployment,
 audit log hay chính sách lưu giữ dữ liệu.
+
+## Rào chắn cấu hình khi truy cập ngoài localhost
+
+Chế độ mặc định chỉ dành cho demo trên localhost. Nếu cần đặt ứng dụng sau một
+reverse proxy HTTPS ở môi trường thử nghiệm có truy cập mạng, cấu hình tối thiểu:
+
+```dotenv
+PUBLIC_ACCESS=true
+SESSION_COOKIE_SECURE=true
+PORTAL_TOKEN=<chuỗi ngẫu nhiên riêng, tối thiểu 32 ký tự>
+FRONTEND_ORIGINS=https://ten-mien-cua-ban.example
+```
+
+Tạo token ngẫu nhiên trên máy chủ (ví dụ `python -c "import secrets; print(secrets.token_urlsafe(48))"`),
+dùng cùng giá trị cho API và worker; không commit token. Cấu hình sai sẽ làm API
+không khởi động. API cũng từ chối request đi thẳng vào địa chỉ mạng ngoài
+localhost khi còn ở cấu hình demo, hoặc request HTTP trực tiếp trong chế độ
+công khai. Đối với frontend đi qua Next.js proxy nội bộ, phải bảo đảm chính
+frontend và reverse proxy chỉ phục vụ người dùng bằng HTTPS; backend không thể
+tự xác định chắc chắn kết nối bên ngoài proxy có được mã hóa hay không.
+
+Đây chỉ là rào chắn cấu hình, **không phải hướng dẫn triển khai production**.
+Vẫn cần thiết kế mạng, trusted proxy/host, lưu giữ dữ liệu, sao lưu và giám sát
+trước khi mở cho người dùng thực.

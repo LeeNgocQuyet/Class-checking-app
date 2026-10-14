@@ -1,10 +1,24 @@
 """Validated settings. Environment overrides .env; no secrets in repr/logs."""
 import os
+from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import urlsplit
 from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 ROOT = Path(__file__).resolve().parents[1]
+DEMO_PORTAL_TOKEN = 'local-demo-token'
+
+
+def is_local_host(host: str | None) -> bool:
+    if not host:
+        return False
+    if host.lower().rstrip('.') == 'localhost':
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 class Settings(BaseModel):
@@ -14,8 +28,9 @@ class Settings(BaseModel):
     groq_stt_model: str = Field(default='whisper-large-v3', min_length=1, pattern=r'^[\w.-]+$')
     gemini_model: str = Field(default='gemini-2.5-flash', min_length=1, pattern=r'^[\w.-]+$')
     portal_url: str = 'http://127.0.0.1:8000/api/demo-portal/quizzes'
-    portal_token: SecretStr = SecretStr('local-demo-token')
+    portal_token: SecretStr = SecretStr(DEMO_PORTAL_TOKEN)
     session_cookie_secure: bool = False
+    public_access: bool = False
     frontend_origins: str = 'http://localhost:3000,http://127.0.0.1:3000'
     connect_timeout: float = Field(default=10, gt=0, le=60)
     read_timeout: float = Field(default=180, gt=0, le=600)
@@ -45,7 +60,26 @@ class Settings(BaseModel):
             raise ValueError('WORKER_LEASE_SECONDS must exceed twice WORKER_HEARTBEAT_SECONDS')
         if self.job_retry_base_seconds > self.job_retry_max_seconds:
             raise ValueError('JOB_RETRY_BASE_SECONDS exceeds JOB_RETRY_MAX_SECONDS')
+        if self.public_access or any(not is_local_host(urlsplit(origin.strip()).hostname)
+                                     for origin in self.frontend_origins.split(',') if origin.strip()):
+            self.require_public_security()
         return self
+
+    def require_public_security(self) -> None:
+        if not self.public_access:
+            raise ValueError('PUBLIC_ACCESS=true is required for non-local access')
+        if not self.session_cookie_secure:
+            raise ValueError('SESSION_COOKIE_SECURE=true is required for public access')
+        token = self.portal_token.get_secret_value()
+        if not token or token == DEMO_PORTAL_TOKEN or len(token) < 32:
+            raise ValueError('Set a unique PORTAL_TOKEN of at least 32 characters for public access')
+        origins = [origin.strip() for origin in self.frontend_origins.split(',') if origin.strip()]
+        if not origins:
+            raise ValueError('FRONTEND_ORIGINS must include an HTTPS origin for public access')
+        for origin in origins:
+            parsed = urlsplit(origin)
+            if parsed.scheme != 'https' or not parsed.hostname or parsed.path not in ('', '/') or parsed.query or parsed.fragment or parsed.username or parsed.password:
+                raise ValueError('FRONTEND_ORIGINS must contain only HTTPS origins for public access')
 
     @classmethod
     def load(cls, env_file: Path | None = ROOT / '.env'):

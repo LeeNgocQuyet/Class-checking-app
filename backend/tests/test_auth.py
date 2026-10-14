@@ -1,4 +1,5 @@
 """Authorization must hold for lists, guessed IDs, jobs, media and upload parts."""
+import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
@@ -152,3 +153,117 @@ def test_password_reset_and_account_lock_revoke_sessions(tmp_path):
         accounts.login('user@example.test', 'new-password-for-user')
     with pytest.raises(ValueError):
         accounts.disable_user('admin@example.test')
+
+
+def test_public_requests_reject_demo_configuration_and_plain_http(isolated, monkeypatch):
+    with TestClient(main.app, base_url='http://lecture.example') as client:
+        assert client.get('/api/health').status_code == 503
+        assert client.post('/api/auth/login', json={
+            'email': 'a@example.test', 'password': 'password-for-user-a'}).status_code == 503
+    monkeypatch.setattr(main, 'settings', Settings(
+        data_dir=main.DATA, public_access=True, session_cookie_secure=True,
+        portal_token='a-secret-generated-for-this-environment-123',
+        frontend_origins='https://lecture.example'))
+    with TestClient(main.app, base_url='http://lecture.example') as client:
+        assert client.get('/api/health').status_code == 403
+    with TestClient(main.app, base_url='https://lecture.example') as client:
+        assert client.get('/api/health').status_code == 200
+        response = client.post('/api/auth/login', json={
+            'email': 'a@example.test', 'password': 'password-for-user-a'},
+            headers={'Origin': 'https://lecture.example'})
+        assert response.status_code == 200
+        assert 'secure' in response.headers['set-cookie'].lower()
+        assert 'httponly' in response.headers['set-cookie'].lower()
+        cookie = client.cookies.get('lectureflow_session')
+        assert cookie
+        assert client.get('/api/auth/me').status_code == 200
+
+
+def test_public_guard_uses_actual_server_address_even_with_local_host_header(isolated):
+    messages = []
+
+    async def send(message):
+        messages.append(message)
+
+    async def receive():
+        return {'type': 'http.request', 'body': b'', 'more_body': False}
+
+    scope = {'type': 'http', 'method': 'GET', 'path': '/api/health', 'root_path': '',
+             'scheme': 'http', 'query_string': b'', 'http_version': '1.1',
+             'headers': [(b'host', b'localhost')], 'server': ('192.0.2.10', 8000),
+             'client': ('192.0.2.11', 1234)}
+    asyncio.run(main.PublicAccessGuard(main.app)(scope, receive, send))
+    assert messages[0]['status'] == 503
+
+
+def test_authorization_matrix_for_sensitive_endpoints(isolated):
+    repo, jobs = isolated
+    with (TestClient(main.app) as anonymous, TestClient(main.app) as owner,
+          TestClient(main.app) as other, TestClient(main.app) as admin):
+        login(owner, 'a@example.test', 'password-for-user-a')
+        login(other, 'b@example.test', 'password-for-user-b')
+        login(admin, 'admin@example.test', 'password-for-admin')
+        lecture = owner.post('/api/lectures/demo', json={'title': 'Owned'}).json()
+        lecture_id = lecture['id']
+        worker = Worker(repo, main.lectures, main.quizzes, jobs.settings)
+        assert worker.run_once()
+        quiz = owner.post(f'/api/lectures/{lecture_id}/quiz').json()
+        assert worker.run_once()
+        quiz_id = quiz['id']
+        questions = repo.get('quiz', quiz_id)['questions']
+        upload = owner.post('/api/uploads', json={
+            'title': 'Audio', 'course': 'Web', 'source': 'upload', 'suffix': '.wav',
+            'size': 3, 'hashes': ['ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
+        }, headers={'Idempotency-Key': 'matrix-upload'}).json()
+        upload_id = upload['id']
+        # The owner/admin media path must be reachable; authorization precedes playback.
+        media_dir = main.DATA / 'media' / lecture_id
+        media_dir.mkdir(parents=True)
+        (media_dir / 'original.wav').write_bytes(b'audio')
+        (media_dir / 'playback.m4a').write_bytes(b'playback')
+        lecture['media_name'] = 'original.wav'
+        repo.save('lecture', lecture)
+
+        cases = [
+            ('GET', f'/api/lectures/{lecture_id}', None),
+            ('GET', f'/api/jobs/{lecture["job_id"]}', None),
+            ('GET', f'/api/jobs/{quiz["job_id"]}', None),
+            ('GET', f'/api/lectures/{lecture_id}/media', None),
+            ('POST', f'/api/lectures/{lecture_id}/retry', None),
+            ('POST', f'/api/lectures/{lecture_id}/quiz', None),
+            ('GET', f'/api/uploads/{upload_id}', None),
+            ('PUT', f'/api/uploads/{upload_id}/chunks/0', b'abc'),
+            ('POST', f'/api/uploads/{upload_id}/complete', None),
+            ('PUT', f'/api/quizzes/{quiz_id}', {'revision': 1, 'questions': questions}),
+            *[('POST', f'/api/quizzes/{quiz_id}/{action}', {'revision': 1})
+              for action in ('review', 'reject', 'approve', 'publish', 'close')],
+        ]
+        for method, path, body in cases:
+            kwargs = {'json': body} if isinstance(body, dict) else (
+                {'content': body} if isinstance(body, bytes) else {})
+            assert anonymous.request(method, path, **kwargs).status_code == 401, path
+            assert other.request(method, path, **kwargs).status_code == 404, path
+            if method != 'GET':
+                assert owner.request(method, path, headers={'X-CSRF-Token': ''},
+                                     **kwargs).status_code == 403, path
+            assert owner.request(method, path, **kwargs).status_code not in (401, 403, 404), path
+            assert admin.request(method, path, **kwargs).status_code not in (401, 403, 404), path
+
+        for path in ('/api/lectures', '/api/quizzes', '/api/demo-portal/quizzes'):
+            assert anonymous.get(path).status_code == 401
+        assert all(item['id'] != lecture_id for item in other.get('/api/lectures').json())
+        assert all(item['id'] != quiz_id for item in other.get('/api/quizzes').json())
+        completed_lecture = repo.get('upload', upload_id)['lecture_id']
+        assert other.get(f'/api/lectures/{completed_lecture}').status_code == 404
+        assert owner.get(f'/api/lectures/{completed_lecture}').status_code == 200
+        assert admin.get(f'/api/lectures/{completed_lecture}').status_code == 200
+
+
+def test_anonymous_cannot_create_or_receive_resources(isolated):
+    with TestClient(main.app) as client:
+        assert client.post('/api/lectures/demo', json={'title': 'Private'}).status_code == 401
+        assert client.post('/api/lectures/upload', data={'title': 'Private'},
+                           files={'file': ('audio.wav', b'audio', 'audio/wav')}).status_code == 401
+        assert client.post('/api/uploads', json={}).status_code == 401
+        assert client.post('/api/demo-portal/quizzes', json={},
+                           headers={'X-Portal-Token': 'wrong'}).status_code == 403
