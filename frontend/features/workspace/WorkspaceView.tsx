@@ -1,651 +1,857 @@
 "use client";
 import { useState } from "react";
-import { vi } from "@/content/vi";
 import {
   BookOpen,
   LayoutDashboard,
   ListChecks,
-  ArrowUpRight,
   Plus,
   Upload,
   Video,
-  Sparkles,
   ChevronRight,
-  Settings2,
-  Radio,
   FileAudio,
-  X,
   CheckCircle2,
   LoaderCircle,
-  ExternalLink,
+  LogOut,
+  HardDrive,
+  Search,
+  ArrowLeft,
 } from "lucide-react";
+import { vi } from "@/content/vi";
 import { labels, time } from "@/lib/presentation";
+import { allowNavigation } from "@/lib/navigation";
 import Capture from "@/features/lecture/Capture";
 import { SavedRecordingsView } from "@/features/lecture/SavedRecordingsView";
 import Review from "@/features/quiz/Review";
 import ProcessingError from "@/features/lecture/ProcessingError";
+import { PortalView } from "@/features/portal/PortalView";
+import { usePortalViewModel } from "@/features/portal/usePortalViewModel";
+import { Dialog } from "@/components/Dialog";
 import type { WorkspaceViewModel } from "./useWorkspaceViewModel";
 import type { AuthUser } from "@/models/auth";
 import { authModel } from "@/models/auth";
 import { setCsrfToken } from "@/lib/http";
 import { setRecordingIdentity } from "@/models/recordings";
-export function WorkspaceView({ vm, user }: { vm: WorkspaceViewModel; user: AuthUser }) {
+
+export function WorkspaceView({
+  vm,
+  user,
+}: {
+  vm: WorkspaceViewModel;
+  user: AuthUser;
+}) {
   const [logoutError, setLogoutError] = useState("");
-  const {
-    lectures,
-    health,
-    uploadMaxMb,
-    quizQuestionCount,
-    quizRetryRemaining,
-    view,
-    selected,
-    modal,
-    inputMode,
-    title,
-    course,
-    file,
-    busy,
-    error,
-    loaded,
-    captureActive,
-    recorded,
-    lecture,
-    quiz,
-    activeQuiz,
-    visibleLectures,
-    pendingQuizCount,
-    publishedQuizCount,
-    lectureRows,
-    generatingQuiz,
-    processingLecture,
-    mediaUrl,
-    refresh,
-    demo,
-    navigate,
-    openModal,
-    closeModal,
-    captureCompleted,
-    uploadSelected,
-    retryRecording,
-    retryLecture,
-    generateQuiz,
-    selectLecture,
-    backToLectures,
-    dismissError,
-    setInputMode,
-    setTitle,
-    setCourse,
-    setFile,
-    setCaptureActive,
-  } = vm;
+  const [loggingOut, setLoggingOut] = useState(false);
+  const portal = usePortalViewModel(undefined, vm.view === "published");
+  const { view, lecture, quiz, busy, loaded, error, modal, captureActive } = vm;
+  const nav = [
+    { id: "dashboard", icon: LayoutDashboard, label: vi.ui.overview },
+    { id: "lectures", icon: BookOpen, label: vi.ui.lectures },
+    { id: "review", icon: ListChecks, label: vi.ui.review },
+    { id: "published", icon: CheckCircle2, label: vi.ui.published },
+    { id: "recordings", icon: HardDrive, label: vi.ui.recordings },
+  ] as const;
+  async function logout() {
+    if (!allowNavigation()) return;
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await authModel.logout();
+      setCsrfToken("");
+      setRecordingIdentity(null);
+      window.location.assign("/login");
+    } catch {
+      setLogoutError(vi.ui.logoutError);
+      setLoggingOut(false);
+    }
+  }
+  const headings = {
+    dashboard: vi.ui.welcome,
+    lectures: vi.home.lecturesTitle,
+    review: vi.home.pendingTitle,
+    published: vi.ui.published,
+    recordings: vi.ui.savedHeading,
+  };
+  const locked = busy || captureActive;
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="/">
+        <button
+          className="brand brand-button"
+          onClick={() => vm.navigate("dashboard")}
+          aria-label="LectureFlow"
+        >
           <span className="brand-icon">
             <BookOpen size={22} />
           </span>
           {vi.common.brandName}
           <span>{vi.common.brandSuffix}</span>
-          <i />
-        </a>
+        </button>
         <div className="workspace-label">{vi.home.workspaceLabel}</div>
-        <nav>
-          {(
-            [
-              {
-                id: "dashboard",
-                icon: LayoutDashboard,
-                label: vi.home.dashboard,
-              },
-              { id: "lectures", icon: BookOpen, label: vi.home.lectures },
-              { id: "review", icon: ListChecks, label: vi.home.review },
-            ] as const
-          ).map((item) => (
+        <nav aria-label={vi.common.workspace}>
+          {nav.map((item) => (
             <button
               key={item.id}
               className={view === item.id ? "active" : ""}
-              onClick={() => navigate(item.id)}
+              aria-current={view === item.id ? "page" : undefined}
+              onClick={() => vm.navigate(item.id)}
             >
               <item.icon size={19} />
-              {item.label}
-              {item.id === "review" && (
-                <span className="nav-count">{pendingQuizCount}</span>
+              <span>{item.label}</span>
+              {item.id === "review" && vm.reviewQuizCount > 0 && (
+                <span className="nav-count">{vm.reviewQuizCount}</span>
               )}
             </button>
           ))}
-          <a href="/portal" target="_blank">
-            <ExternalLink size={19} />
-            {vi.home.portal}
-            <ArrowUpRight size={14} />
-          </a>
         </nav>
         <div className="sidebar-note">
-          <span className="tiny-label">{vi.home.sidebarEyebrow}</span>
-          <p>
-            {vi.home.sidebarHelp}
-            <br />
-            {vi.home.sidebarDecision}
-          </p>
-          <div className="mini-flow">
-            <Radio size={16} />
-            <span>—</span>
-            <Sparkles size={16} />
-            <span>—</span>
-            <CheckCircle2 size={16} />
-          </div>
+          <strong>{vi.home.sidebarHelp}</strong>
+          <p>{vi.home.sidebarDecision}</p>
         </div>
         <div className="profile">
           <div className="avatar">{user.email.slice(0, 2).toUpperCase()}</div>
-          <div>
-            <strong>{user.email}</strong>
-            <small>{user.role === "admin" ? "Quản trị viên" : "Người dùng"}</small>
+          <div className="profile-info">
+            <strong title={user.email}>{user.email}</strong>
+            <small>{user.role === "admin" ? vi.ui.admin : vi.ui.teacher}</small>
           </div>
-          <button type="button" disabled={captureActive || busy} onClick={() => void authModel.logout().then(() => {
-            setCsrfToken(""); setRecordingIdentity(null); window.location.assign("/login");
-          }).catch(() => setLogoutError("Không đăng xuất được. Hãy thử lại."))}>Đăng xuất</button>
+          <button
+            className="icon-button"
+            title={vi.ui.logout}
+            aria-label={vi.ui.logout}
+            disabled={locked || loggingOut}
+            onClick={() => void logout()}
+          >
+            <LogOut size={18} />
+          </button>
           {logoutError && <small role="alert">{logoutError}</small>}
         </div>
       </aside>
       <div className="main-shell">
         <header className="topbar">
           <div>
-            {vi.common.workspace} <ChevronRight size={14} />{" "}
+            {vi.common.workspace}
+            <ChevronRight size={14} />
             <strong>
-              {selected
+              {vm.selected
                 ? vi.home.lectureDetail
-                : view === "review"
-                  ? vi.home.review
-                  : vi.home.dashboard}
+                : nav.find((item) => item.id === view)?.label}
             </strong>
           </div>
-          <span className="local-status">
-            <i /> {vi.home.demoSpace}
+          <span
+            className={`connection-status ${vm.connectionError ? "offline" : ""}`}
+            role="status"
+          >
+            {vm.connectionError
+              ? vi.ui.connectionLost
+              : vm.refreshing
+                ? vi.ui.updating
+                : loaded
+                  ? vi.ui.connectionOk
+                  : vi.ui.connectionPending}
           </span>
         </header>
         <main>
-          {vm.savedRecordings.drafts.length > 0 && (
-            <div className="notice">
-              {vi.recordings.found(vm.savedRecordings.drafts.length)}{" "}
-              <button onClick={() => openModal("meeting")}>{vi.recordings.open}</button>
+          {vm.connectionError && (
+            <div className="notice" role="status">
+              <span>{vi.ui.connectionLost}</span>
+              <button
+                disabled={vm.refreshing}
+                onClick={() => void vm.refresh().catch(() => {})}
+              >
+                {vi.ui.retry}
+              </button>
             </div>
           )}
-          {health?.worker_online === false && (
-            <div className="notice" role="status">{vi.processingError.workerOffline}</div>
+          {vm.health?.worker_online === false && (
+            <div className="notice" role="status">
+              {vi.processingError.workerOffline}
+            </div>
           )}
           {error && (
             <div className="error" role="alert">
               {error}
-              <button
-                className="icon-button"
-                onClick={dismissError}
-                aria-label={vi.home.dismissAlert}
-              >
-                <X size={16} />
-              </button>
+              <button onClick={vm.dismissError}>{vi.home.dismissAlert}</button>
             </div>
           )}
-          {lecture && activeQuiz ? (
-            <Review
-              quiz={activeQuiz}
-              lecture={lecture}
-              onRefresh={refresh}
-              onBack={backToLectures}
-            />
+          {!vm.selected && (
+            <div className="page-heading">
+              <div>
+                <div className="eyebrow">LECTUREFLOW</div>
+                <h1>{headings[view]}</h1>
+                <p>
+                  {view === "dashboard"
+                    ? vi.ui.overviewHint
+                    : view === "published"
+                      ? vi.ui.publishedHint
+                      : view === "recordings"
+                        ? vi.ui.savedHint
+                        : vi.home.listDescription}
+                </p>
+              </div>
+              {view !== "published" && (
+                <button
+                  className="primary"
+                  onClick={() => vm.openModal("upload")}
+                >
+                  <Plus size={18} />
+                  {vi.home.addLecture}
+                </button>
+              )}
+            </div>
+          )}
+          {view === "published" ? (
+            <PortalView vm={portal} embedded />
+          ) : view === "recordings" ? (
+            <SavedRecordingsView vm={vm.savedRecordings} disabled={locked} />
           ) : (
             <>
-              <div className="page-heading">
-                <div>
-                  <div className="eyebrow">{vi.home.eyebrow}</div>
-                  <h1>
-                    {view === "review" ? vi.home.reviewTitle : vi.home.title}
-                  </h1>
-                  <p>{vi.home.subtitle}</p>
-                </div>
-                <button className="primary" onClick={() => openModal()}>
-                  <Plus size={18} /> {vi.home.addLecture}
-                </button>
-              </div>
-              {view === "dashboard" && !selected && (
-                <section className="hero">
-                  <div className="hero-copy">
-                    <span className="pill">
-                      <Sparkles size={14} /> {vi.home.heroEyebrow}
-                    </span>
-                    <h2>
-                      {vi.home.heroTitle}
-                      <br />
-                      <em>{vi.home.heroEmphasis}</em>
-                    </h2>
-                    <p>
-                      {vi.home.heroDescription}
-                      <br className="desktop" /> {vi.home.heroDescriptionEnd}
-                    </p>
-                    <div className="button-row">
-                      <button
-                        className="dark-button"
-                        onClick={() => openModal("meeting")}
-                      >
-                        <Video size={17} /> {vi.home.capture}{" "}
-                        <ArrowUpRight size={16} />
-                      </button>
-                      <button
-                        className="hero-secondary"
-                        onClick={() => openModal("upload")}
-                      >
-                        {vi.home.upload} <Upload size={16} />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="hero-art" aria-hidden="true">
-                    <div className="orbit orbit-one" />
-                    <div className="orbit orbit-two" />
-                    <div className="floating-tag">
-                      <span className="green-dot" /> {vi.home.connectedLecture}
-                    </div>
-                    <div className="audio-card">
-                      <div className="audio-card-title">
-                        <span>
-                          <Radio size={17} /> {vi.home.audioTitle}
-                        </span>
-                        <span>{vi.home.audioDuration}</span>
-                      </div>
-                      <div className="wave">
-                        {[
-                          20, 35, 25, 52, 72, 43, 88, 58, 35, 64, 95, 55, 30,
-                          70, 48, 82, 40, 62, 25, 45, 68, 30, 50, 22,
-                        ].map((h, i) => (
-                          <i key={i} style={{ height: `${h}%` }} />
-                        ))}
-                      </div>
-                      <div className="audio-caption">
-                        {vi.home.audioCaption}
-                      </div>
-                    </div>
-                    <div className="floating-quiz">
-                      <span className="success-icon">
-                        <Check size={17} />
-                      </span>
-                      <div>
-                        <strong>{vi.home.groundedQuestion}</strong>
-                        <small>{vi.home.sourceTrace}</small>
-                      </div>
-                      <Sparkles size={16} />
-                    </div>
-                  </div>
-                </section>
-              )}
-              {!selected && (
-                <div className="stats">
-                  <div>
-                    <span>{vi.home.savedLectures}</span>
-                    <strong>{String(lectures.length).padStart(2, "0")}</strong>
-                    <BookOpen />
-                  </div>
-                  <div>
-                    <span>{vi.home.pendingQuizzes}</span>
-                    <strong>{String(pendingQuizCount).padStart(2, "0")}</strong>
-                    <ListChecks />
-                  </div>
-                  <div>
-                    <span>{vi.home.published}</span>
-                    <strong>
-                      {String(publishedQuizCount).padStart(2, "0")}
-                    </strong>
-                    <CheckCircle2 />
-                  </div>
-                </div>
-              )}
-              {lecture ? (
-                <section className="panel lecture-detail">
-                  <button className="text-link" onClick={backToLectures}>
-                    {vi.home.backToLectures}
-                  </button>
-                  <div className="section-heading">
+              {!vm.selected && view === "dashboard" && (
+                <>
+                  <section className="workspace-intro">
                     <div>
-                      <h2>{lecture.title}</h2>
+                      <h2>{vi.home.heroTitle}</h2>
                       <p>
-                        {lecture.course} · {lecture.source}
+                        {vi.home.heroDescription} {vi.home.heroDescriptionEnd}
                       </p>
                     </div>
-                    <span className={`badge ${lecture.status.toLowerCase()}`}>
-                      {labels[lecture.status]}
-                    </span>
-                  </div>
-                  {lecture.demo && (
-                    <div className="notice">{vi.home.demoNotice}</div>
-                  )}
-                  {lecture.error && (
-                    <ProcessingError message={lecture.error} info={lecture.error_info}
-                      busy={busy} onRetry={retryLecture} automatic={processingLecture} />
-                  )}
-                  {processingLecture && (
-                    <div className="processing">
-                      <LoaderCircle className="spin" />
-                      {lecture.progress}
-                    </div>
-                  )}
-                  {lecture.media_name && <audio controls src={mediaUrl} />}
-                  <div className="section-heading">
-                    <h3>{vi.home.transcript}</h3>
-                    {lecture.status === "READY" && (
+                    <div className="button-row">
                       <button
                         className="primary"
-                        disabled={busy || generatingQuiz || quizRetryRemaining > 0}
-                        onClick={generateQuiz}
+                        onClick={() => vm.openModal("meeting")}
                       >
-                        <Sparkles size={16} />
-                        {generatingQuiz
-                          ? vi.home.generating
-                          : quiz?.status === "GENERATION_FAILED"
-                            ? vi.home.retryQuiz
-                            : vi.home.generateQuiz(quizQuestionCount)}
+                        <Video size={18} />
+                        {vi.home.capture}
                       </button>
-                    )}
-                  </div>
-                  {quiz?.error && <ProcessingError message={quiz.error} info={quiz.error_info} automatic={generatingQuiz} />}
-                  {generatingQuiz && (
-                    <div className="processing"><LoaderCircle className="spin" />
-                      {quiz?.progress || vi.processingError.queued}
+                      <button onClick={() => vm.openModal("upload")}>
+                        <Upload size={18} />
+                        {vi.home.upload}
+                      </button>
                     </div>
-                  )}
-                  <div className="lecture-transcript">
-                    {lecture.segments.map((s) => (
-                      <div key={s.id}>
-                        <span>
-                          {time(s.start)} — {time(s.end)}
-                        </span>
-                        <p>{s.text}</p>
-                      </div>
+                  </section>
+                  <div
+                    className="stats dashboard-stats"
+                    aria-label={vi.ui.overview}
+                  >
+                    {[
+                      {
+                        label: vi.home.savedLectures,
+                        count: vm.lectures.length,
+                        go: "lectures",
+                      },
+                      {
+                        label: vi.ui.pending,
+                        count: vm.pendingQuizCount,
+                        go: "review",
+                      },
+                      {
+                        label: vi.ui.awaitingPublish,
+                        count: vm.approvedQuizCount,
+                        go: "review",
+                      },
+                      {
+                        label: vi.home.published,
+                        count: vm.publishedQuizCount,
+                        go: "published",
+                      },
+                    ].map((stat) => (
+                      <button
+                        key={stat.label}
+                        onClick={() => vm.navigate(stat.go as typeof view)}
+                      >
+                        <span>{stat.label}</span>
+                        <strong>{loaded ? stat.count : "—"}</strong>
+                        <ChevronRight size={18} />
+                      </button>
                     ))}
                   </div>
-                </section>
-              ) : (
-                <div className="content-grid">
-                  <section className="panel">
-                    <div className="section-heading">
-                      <div>
-                        <h2>
-                          {view === "review"
-                            ? vi.home.pendingTitle
-                            : vi.home.lecturesTitle}
-                        </h2>
-                        <p>{vi.home.listDescription}</p>
-                      </div>
-                      <div className="button-row">
-                        <button
-                          className="text-link"
-                          disabled={busy}
-                          onClick={demo}
-                        >
-                          <Sparkles size={13} /> {vi.home.createDemo}
-                        </button>
-                        <span className="count">
-                          {vi.home.lectureCount(visibleLectures.length)}
-                        </span>
-                      </div>
+                  {vm.savedRecordings.drafts.length > 0 && (
+                    <div className="notice">
+                      <span>
+                        {vi.recordings.found(vm.savedRecordings.drafts.length)}
+                      </span>
+                      <button onClick={() => vm.navigate("recordings")}>
+                        {vi.recordings.open}
+                      </button>
                     </div>
-                    {!loaded ? (
-                      <div className="empty">
-                        <LoaderCircle className="spin" />
-                        {vi.common.loading}
+                  )}
+                </>
+              )}
+              {vm.selected ? (
+                !loaded ? (
+                  <Loading />
+                ) : !lecture ? (
+                  <section className="panel empty">
+                    <h2>{vi.ui.missingLecture}</h2>
+                    <button onClick={vm.backToLectures}>
+                      {vi.home.backToLectures}
+                    </button>
+                  </section>
+                ) : (
+                  <>
+                    <button
+                      className="text-link detail-back"
+                      onClick={vm.backToLectures}
+                    >
+                      <ArrowLeft size={17} />
+                      {vi.home.backToLectures}
+                    </button>
+                    <div
+                      className="detail-tabs"
+                      role="tablist"
+                      aria-label={vi.home.lectureDetail}
+                      onKeyDown={(event) => {
+                        if (
+                          !["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                            event.key,
+                          )
+                        )
+                          return;
+                        event.preventDefault();
+                        const section =
+                          event.key === "Home"
+                            ? "transcript"
+                            : event.key === "End"
+                              ? "quiz"
+                              : vm.location.section === "quiz"
+                                ? "transcript"
+                                : "quiz";
+                        if (vm.setSection(section))
+                          document.getElementById(`tab-${section}`)?.focus();
+                      }}
+                    >
+                      <button
+                        role="tab"
+                        id="tab-transcript"
+                        tabIndex={vm.location.section === "transcript" ? 0 : -1}
+                        aria-selected={vm.location.section === "transcript"}
+                        aria-controls="lecture-content"
+                        className={
+                          vm.location.section === "transcript" ? "active" : ""
+                        }
+                        onClick={() => vm.setSection("transcript")}
+                      >
+                        {vi.ui.transcript}
+                      </button>
+                      <button
+                        role="tab"
+                        id="tab-quiz"
+                        tabIndex={vm.location.section === "quiz" ? 0 : -1}
+                        aria-selected={vm.location.section === "quiz"}
+                        aria-controls="lecture-content"
+                        className={
+                          vm.location.section === "quiz" ? "active" : ""
+                        }
+                        onClick={() => vm.setSection("quiz")}
+                      >
+                        {vi.ui.questions}
+                        {quiz && (
+                          <span
+                            className={`badge ${quiz.status.toLowerCase()}`}
+                          >
+                            {labels[quiz.status] || quiz.status}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                    <div
+                      id="lecture-content"
+                      role="tabpanel"
+                      aria-labelledby={`tab-${vm.location.section}`}
+                    >
+                      {vm.location.section === "quiz" && vm.activeQuiz ? (
+                        <Review
+                          quiz={vm.activeQuiz}
+                          lecture={lecture}
+                          onRefresh={vm.refresh}
+                          onBack={vm.backToLectures}
+                        />
+                      ) : (
+                        <section className="panel lecture-detail">
+                          <div className="section-heading">
+                            <div>
+                              <h1>{lecture.title}</h1>
+                              <p>
+                                {lecture.course} · {lecture.source}
+                              </p>
+                            </div>
+                            <span
+                              className={`badge ${lecture.status.toLowerCase()}`}
+                            >
+                              {labels[lecture.status] || lecture.status}
+                            </span>
+                          </div>
+                          {lecture.demo && (
+                            <div className="notice">{vi.home.demoNotice}</div>
+                          )}
+                          {lecture.error && (
+                            <ProcessingError
+                              message={lecture.error}
+                              info={lecture.error_info}
+                              busy={busy}
+                              onRetry={vm.retryLecture}
+                              automatic={vm.processingLecture}
+                            />
+                          )}
+                          {vm.processingLecture && (
+                            <div className="processing" role="status">
+                              <LoaderCircle className="spin" />
+                              {lecture.progress || vi.processingError.queued}
+                            </div>
+                          )}
+                          {lecture.media_name && (
+                            <audio
+                              aria-label={vi.ui.transcript}
+                              controls
+                              preload="metadata"
+                              src={vm.mediaUrl}
+                            />
+                          )}
+                          <div className="section-heading">
+                            <h2>
+                              {vm.location.section === "quiz"
+                                ? vi.ui.missingQuiz
+                                : vi.ui.transcript}
+                            </h2>
+                            {lecture.status === "READY" &&
+                              (vm.activeQuiz ? (
+                                <button
+                                  className="primary"
+                                  onClick={() => vm.setSection("quiz")}
+                                >
+                                  <ListChecks size={17} />
+                                  {vi.ui.questions}
+                                </button>
+                              ) : (
+                                <button
+                                  className="primary"
+                                  disabled={
+                                    busy ||
+                                    vm.generatingQuiz ||
+                                    vm.quizRetryRemaining > 0
+                                  }
+                                  onClick={vm.generateQuiz}
+                                >
+                                  {vm.generatingQuiz
+                                    ? vi.home.generating
+                                    : quiz?.status === "GENERATION_FAILED"
+                                      ? vi.home.retryQuiz
+                                      : vi.home.generateQuiz(
+                                          vm.quizQuestionCount,
+                                        )}
+                                </button>
+                              ))}
+                          </div>
+                          {quiz?.error && (
+                            <ProcessingError
+                              message={quiz.error}
+                              info={quiz.error_info}
+                              automatic={vm.generatingQuiz}
+                            />
+                          )}
+                          {vm.generatingQuiz && (
+                            <div className="processing" role="status">
+                              <LoaderCircle className="spin" />
+                              {quiz?.progress || vi.processingError.queued}
+                            </div>
+                          )}
+                          <div className="lecture-transcript">
+                            {lecture.segments.length ? (
+                              lecture.segments.map((segment) => (
+                                <div key={segment.id}>
+                                  <span>
+                                    {time(segment.start)} — {time(segment.end)}
+                                  </span>
+                                  <p>{segment.text}</p>
+                                </div>
+                              ))
+                            ) : (
+                              <p className="empty-copy">{vi.ui.noTranscript}</p>
+                            )}
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                  </>
+                )
+              ) : (
+                <section className="panel lecture-list-panel">
+                  <div className="section-heading">
+                    <h2>
+                      {view === "dashboard"
+                        ? vi.ui.recent
+                        : view === "review"
+                          ? vi.home.pendingTitle
+                          : vi.home.lecturesTitle}
+                    </h2>
+                    {view === "dashboard" ? (
+                      <button
+                        className="text-link"
+                        onClick={() => vm.navigate("lectures")}
+                      >
+                        {vi.ui.seeAll}
+                        <ChevronRight size={16} />
+                      </button>
+                    ) : (
+                      <span className="count">
+                        {vi.home.lectureCount(vm.visibleLectures.length)}
+                      </span>
+                    )}
+                  </div>
+                  {view !== "dashboard" && (
+                    <div className="list-filters">
+                      <label className="search-field">
+                        <Search size={18} />
+                        <input
+                          aria-label={vi.ui.search}
+                          placeholder={vi.ui.search}
+                          value={vm.location.search}
+                          onChange={(event) => vm.setSearch(event.target.value)}
+                        />
+                      </label>
+                      <select
+                        aria-label={vi.ui.filterLabel}
+                        value={vm.location.status}
+                        onChange={(event) => vm.setStatus(event.target.value)}
+                      >
+                        <option value="all">{vi.ui.allStatuses}</option>
+                        {[
+                          "QUEUED",
+                          "PROCESSING",
+                          "READY",
+                          "FAILED",
+                          "DRAFT",
+                          "UNDER_REVIEW",
+                          "APPROVED",
+                          "PUBLISHED",
+                          "CLOSED",
+                          "GENERATION_FAILED",
+                        ].map((status) => (
+                          <option key={status} value={status}>
+                            {labels[status] || status}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={vi.ui.sortLabel}
+                        value={vm.location.sort}
+                        onChange={(event) => vm.setSort(event.target.value)}
+                      >
+                        <option value="newest">{vi.ui.newest}</option>
+                        <option value="oldest">{vi.ui.oldest}</option>
+                      </select>
+                      <label className="date-filter">
+                        {vi.ui.fromDate}
+                        <input
+                          type="date"
+                          value={vm.location.dateFrom}
+                          max={vm.location.dateTo || undefined}
+                          onChange={(event) =>
+                            vm.setDates(event.target.value, vm.location.dateTo)
+                          }
+                        />
+                      </label>
+                      <label className="date-filter">
+                        {vi.ui.toDate}
+                        <input
+                          type="date"
+                          value={vm.location.dateTo}
+                          min={vm.location.dateFrom || undefined}
+                          onChange={(event) =>
+                            vm.setDates(
+                              vm.location.dateFrom,
+                              event.target.value,
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+                  {!loaded ? (
+                    <Loading />
+                  ) : vm.connectionError && vm.lectures.length === 0 ? (
+                    <div className="empty">
+                      <h3>{vi.ui.unavailable}</h3>
+                      <p>{vi.ui.unavailableHint}</p>
+                      <button onClick={() => void vm.refresh().catch(() => {})}>
+                        {vi.ui.retry}
+                      </button>
+                    </div>
+                  ) : !vm.visibleLectures.length ? (
+                    <div className="empty">
+                      <div className="empty-icon">
+                        <FileAudio size={30} />
                       </div>
-                    ) : visibleLectures.length === 0 ? (
-                      <div className="empty">
-                        <div className="empty-icon">
-                          <FileAudio size={30} />
-                        </div>
-                        <h3>
-                          {view === "review"
+                      <h3>
+                        {vm.location.search ||
+                        vm.location.status !== "all" ||
+                        vm.location.dateFrom ||
+                        vm.location.dateTo
+                          ? vi.ui.noResults
+                          : view === "review"
                             ? vi.home.noPending
                             : vi.home.emptyTitle}
-                        </h3>
-                        <p>
-                          {vi.home.emptyDescription}
-                          <br />
-                          {vi.home.emptyDescriptionEnd}
-                        </p>
-                        <button disabled={busy} onClick={demo}>
-                          <Sparkles size={16} /> {vi.home.exploreDemo}
+                      </h3>
+                      <p>
+                        {vm.location.search ||
+                        vm.location.status !== "all" ||
+                        vm.location.dateFrom ||
+                        vm.location.dateTo
+                          ? vi.ui.noResultsHint
+                          : view === "review"
+                            ? vi.home.reviewEmptyDescription
+                            : `${vi.home.emptyDescription} ${vi.home.emptyDescriptionEnd}`}
+                      </p>
+                      {vm.location.search ||
+                      vm.location.status !== "all" ||
+                      vm.location.dateFrom ||
+                      vm.location.dateTo ? (
+                        <button onClick={vm.clearFilters}>
+                          {vi.ui.clearFilters}
                         </button>
-                      </div>
-                    ) : (
+                      ) : (
+                        view !== "review" && (
+                          <button onClick={() => vm.openModal("upload")}>
+                            <Upload size={17} />
+                            {vi.home.upload}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  ) : (
+                    <>
                       <div className="lecture-table">
-                        <div className="table-header">
-                          <span>{vi.home.lectureColumn}</span>
-                          <span>{vi.home.statusColumn}</span>
-                        </div>
-                        {lectureRows.map(({ lecture: l, status }) => {
+                        {vm.lectureRows.map(({ lecture: item }) => {
+                          const itemQuiz = vm.quizzes.find(
+                            (q) => q.lecture_id === item.id,
+                          );
                           return (
                             <button
+                              key={item.id}
                               className="lecture-row"
-                              key={l.id}
-                              onClick={() => selectLecture(l.id)}
+                              onClick={() => vm.selectLecture(item.id)}
                             >
                               <div className="lecture-icon">
-                                {l.source.includes("Meet") ? (
+                                {item.source.includes("Meet") ? (
                                   <Video size={21} />
                                 ) : (
                                   <FileAudio size={21} />
                                 )}
                               </div>
                               <div className="lecture-info">
-                                <strong>{l.title}</strong>
+                                <strong>{item.title}</strong>
                                 <small>
-                                  {l.course} ·{" "}
-                                  {l.demo
-                                    ? vi.home.demoData
-                                    : new Date(l.created_at).toLocaleDateString(
-                                        "vi-VN",
-                                      )}
+                                  {item.course} ·{" "}
+                                  {new Date(item.created_at).toLocaleDateString(
+                                    "vi-VN",
+                                  )}
+                                  {item.demo && ` · ${vi.home.demoData}`}
                                 </small>
                               </div>
-                              <span className={`badge ${status.toLowerCase()}`}>
-                                {labels[status]}
-                              </span>
-                              <ChevronRight size={17} />
+                              <div className="row-statuses">
+                                <span>
+                                  <small>{vi.ui.lectureState}</small>
+                                  <span
+                                    className={`badge ${item.status.toLowerCase()}`}
+                                  >
+                                    {labels[item.status] || item.status}
+                                  </span>
+                                </span>
+                                {itemQuiz && (
+                                  <span>
+                                    <small>{vi.ui.quizState}</small>
+                                    <span
+                                      className={`badge ${itemQuiz.status.toLowerCase()}`}
+                                    >
+                                      {labels[itemQuiz.status] ||
+                                        itemQuiz.status}
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+                              <ChevronRight size={18} />
                             </button>
                           );
                         })}
                       </div>
-                    )}
-                  </section>
-                  <aside className="right-column">
-                    <section className="panel workflow">
-                      <div className="eyebrow">{vi.home.workflowEyebrow}</div>
-                      <h3>{vi.home.workflowTitle}</h3>
-                      {[
-                        {
-                          n: "01",
-                          title: vi.home.captureStep,
-                          text: vi.home.captureStepDescription,
-                        },
-                        {
-                          n: "02",
-                          title: vi.home.generateStep,
-                          text: vi.home.generateStepDescription,
-                        },
-                        {
-                          n: "03",
-                          title: vi.home.reviewStep,
-                          text: vi.home.reviewStepDescription,
-                        },
-                      ].map((s) => (
-                        <div className="workflow-step" key={s.n}>
-                          <span>{s.n}</span>
-                          <div>
-                            <strong>{s.title}</strong>
-                            <small>{s.text}</small>
-                          </div>
+                      {view !== "dashboard" && vm.totalPages > 1 && (
+                        <div className="pagination">
+                          <button
+                            disabled={vm.currentPage <= 1}
+                            onClick={() => vm.setPage(vm.currentPage - 1)}
+                          >
+                            {vi.ui.previous}
+                          </button>
+                          <span>
+                            {vi.ui.page(vm.currentPage, vm.totalPages)}
+                          </span>
+                          <button
+                            disabled={vm.currentPage >= vm.totalPages}
+                            onClick={() => vm.setPage(vm.currentPage + 1)}
+                          >
+                            {vi.ui.next}
+                          </button>
                         </div>
-                      ))}
-                    </section>
-                    <section className="provider-card">
-                      <div className="section-heading">
-                        <h3>
-                          <Settings2 size={17} /> {vi.home.aiConnection}
-                        </h3>
-                        <span className="tiny-label">{vi.home.server}</span>
-                      </div>
-                      <div>
-                        <span>{vi.home.groq}</span>
-                        <span
-                          className={
-                            health?.groq_configured
-                              ? "connected"
-                              : "not-connected"
-                          }
-                        >
-                          {health?.groq_configured
-                            ? vi.home.configured
-                            : vi.home.missingKey}
-                        </span>
-                      </div>
-                      <div>
-                        <span>{vi.home.gemini}</span>
-                        <span
-                          className={
-                            health?.gemini_configured
-                              ? "connected"
-                              : "not-connected"
-                          }
-                        >
-                          {health?.gemini_configured
-                            ? vi.home.configured
-                            : vi.home.missingKey}
-                        </span>
-                      </div>
-                      <p>
-                        {vi.home.keyHelp} <code>{vi.home.keyPath}</code>{" "}
-                        {vi.home.keyHelpEnd}
-                      </p>
-                    </section>
-                  </aside>
-                </div>
+                      )}
+                    </>
+                  )}
+                </section>
               )}
             </>
           )}
           <footer>
-            {vi.home.footerBrand} <span>{vi.home.footerDescription}</span>
-            <span>{vi.home.footerVersion}</span>
+            {vi.home.footerBrand}
+            <span>{vi.home.footerDescription}</span>
           </footer>
         </main>
       </div>
       {modal && (
-        <div className="modal-backdrop">
-          <section
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="modal-title"
-          >
-            <div className="section-heading">
-              <div>
-                <div className="eyebrow">{vi.home.modalEyebrow}</div>
-                <h2 id="modal-title">{vi.home.modalTitle}</h2>
-              </div>
+        <Dialog
+          title={vi.home.modalTitle}
+          locked={locked}
+          onClose={vm.closeModal}
+        >
+          <div className="tabs">
+            <button
+              className={vm.inputMode === "upload" ? "active" : ""}
+              disabled={locked}
+              onClick={() => vm.setInputMode("upload")}
+            >
+              <Upload size={17} />
+              {vi.home.uploadTab}
+            </button>
+            <button
+              className={vm.inputMode === "meeting" ? "active" : ""}
+              disabled={locked}
+              onClick={() => vm.setInputMode("meeting")}
+            >
+              <Video size={17} />
+              {vi.home.meetingTab}
+            </button>
+          </div>
+          <label className="field">
+            {vi.home.lectureName}
+            <input
+              autoFocus
+              required
+              maxLength={200}
+              value={vm.title}
+              disabled={locked}
+              aria-invalid={!!vm.fieldError}
+              aria-describedby={
+                vm.fieldError ? "lecture-name-error" : undefined
+              }
+              onChange={(event) => vm.setTitle(event.target.value)}
+              placeholder={vi.home.lecturePlaceholder}
+            />
+          </label>
+          {vm.fieldError && (
+            <p id="lecture-name-error" className="field-error" role="alert">
+              {vm.fieldError}
+            </p>
+          )}
+          <label className="field">
+            {vi.home.course}
+            <input
+              maxLength={200}
+              value={vm.course}
+              disabled={locked}
+              onChange={(event) => vm.setCourse(event.target.value)}
+            />
+          </label>
+          {vm.inputMode === "upload" ? (
+            <>
+              <label className="dropzone">
+                <Upload size={28} />
+                <strong>
+                  {vm.file ? vm.file.name : vi.home.chooseRecording}
+                </strong>
+                <span>{vi.home.formats(vm.uploadMaxMb)}</span>
+                <small>{vi.home.recordingHint}</small>
+                <input
+                  aria-label={vi.home.chooseRecording}
+                  type="file"
+                  disabled={busy}
+                  accept=".mp3,.mp4,.webm,.wav,.m4a"
+                  onChange={(event) =>
+                    vm.setFile(event.target.files?.[0] || null)
+                  }
+                />
+              </label>
               <button
-                className="icon-button"
-                disabled={busy || captureActive}
-                aria-label={vi.home.close}
-                onClick={closeModal}
+                className="primary full"
+                disabled={!vm.file || busy}
+                onClick={vm.uploadSelected}
               >
-                <X size={22} />
+                {busy ? (
+                  <LoaderCircle size={17} className="spin" />
+                ) : (
+                  <Upload size={17} />
+                )}
+                {busy ? vi.home.uploading : vi.home.uploadAndTranscribe}
               </button>
+            </>
+          ) : (
+            <Capture
+              title={vm.title}
+              course={vm.course}
+              uploadMaxMb={vm.uploadMaxMb}
+              onActive={vm.setCaptureActive}
+              disabled={busy || !vm.title.trim()}
+              onCapture={vm.captureCompleted}
+            />
+          )}
+          {vm.inputMode === "meeting" && !vm.title.trim() && (
+            <p className="field-error">{vi.ui.nameRequired}</p>
+          )}
+          {vm.recorded && !busy && (
+            <button
+              className="full"
+              disabled={captureActive}
+              onClick={vm.retryRecording}
+            >
+              {vi.home.retryRecording}
+            </button>
+          )}
+          {vm.uploadProgress && (
+            <div className="upload-progress" role="status">
+              <label htmlFor="upload-progress">{vi.ui.uploadState}</label>
+              <progress
+                id="upload-progress"
+                max={vm.transfer?.total || 1}
+                value={vm.transfer?.done}
+              />
+              <p>{vm.uploadProgress}</p>
+              <button onClick={vm.pauseUpload}>{vi.upload.pause}</button>
             </div>
-            <div className="tabs">
-              <button
-                className={inputMode === "upload" ? "active" : ""}
-                disabled={captureActive || busy}
-                onClick={() => setInputMode("upload")}
-              >
-                <Upload size={17} /> {vi.home.uploadTab}
-              </button>
-              <button
-                className={inputMode === "meeting" ? "active" : ""}
-                disabled={captureActive || busy}
-                onClick={() => setInputMode("meeting")}
-              >
-                <Video size={17} /> {vi.home.meetingTab}
-              </button>
+          )}
+          <details className="upload-help">
+            <summary>{vi.ui.savedHeading}</summary>
+            <p>{vi.upload.hint}</p>
+            <button
+              disabled={locked}
+              onClick={() => {
+                vm.closeModal();
+                vm.navigate("recordings");
+              }}
+            >
+              {vi.recordings.open}
+            </button>
+          </details>
+          {error && (
+            <div className="error" role="alert">
+              {error}
             </div>
-            <label className="field">
-              {vi.home.lectureName}
-              <input
-                maxLength={200}
-                value={title}
-                disabled={busy || captureActive}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={vi.home.lecturePlaceholder}
-              />
-            </label>
-            <label className="field">
-              {vi.home.course}
-              <input
-                maxLength={200}
-                value={course}
-                disabled={busy || captureActive}
-                onChange={(e) => setCourse(e.target.value)}
-              />
-            </label>
-            {inputMode === "upload" ? (
-              <>
-                <label className="dropzone">
-                  <Upload size={28} />
-                  <strong>{file ? file.name : vi.home.chooseRecording}</strong>
-                  <span>{vi.home.formats(uploadMaxMb)}</span>
-                  <small>{vi.home.recordingHint}</small>
-                  <input
-                    type="file"
-                    disabled={busy}
-                    accept=".mp3,.mp4,.webm,.wav,.m4a"
-                    onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  />
-                </label>
-                <button
-                  className="primary full"
-                  disabled={!file || busy}
-                  onClick={uploadSelected}
-                >
-                  {busy ? (
-                    <LoaderCircle className="spin" size={17} />
-                  ) : (
-                    <Sparkles size={17} />
-                  )}{" "}
-                  {busy ? vi.home.uploading : vi.home.uploadAndTranscribe}
-                </button>
-              </>
-            ) : (
-                <Capture
-                  title={title}
-                  course={course}
-                  uploadMaxMb={uploadMaxMb}
-                onActive={setCaptureActive}
-                disabled={busy}
-                onCapture={captureCompleted}
-              />
-            )}
-            {recorded && !busy && (
-                <button className="full" disabled={captureActive} onClick={retryRecording}>
-                {vi.home.retryRecording}
-              </button>
-            )}
-            {vm.uploadProgress && (
-              <div role="status">
-                <p>{vm.uploadProgress}</p>
-                <button onClick={vm.pauseUpload}>{vi.upload.pause}</button>
-              </div>
-            )}
-            <p className="modal-footnote">{vi.upload.hint}</p>
-            <SavedRecordingsView vm={vm.savedRecordings} disabled={busy || captureActive} />
-            {error && <div className="error">{error}</div>}
-            <p className="modal-footnote">{vi.home.realRecordingNotice}</p>
-          </section>
-        </div>
+          )}
+          <p className="modal-footnote">{vi.home.realRecordingNotice}</p>
+        </Dialog>
       )}
     </div>
   );
 }
-function Check({ size = 16 }: { size?: number }) {
-  return <CheckCircle2 size={size} />;
+function Loading() {
+  return (
+    <div className="empty" role="status">
+      <LoaderCircle className="spin" />
+      {vi.common.loading}
+    </div>
+  );
 }
