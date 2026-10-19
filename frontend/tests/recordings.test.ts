@@ -100,7 +100,9 @@ it("keeps browser recordings separate when accounts switch", async () => {
   await expect(recordingStore.read("owner-a")).rejects.toThrow();
   await expect(recordingStore.remove("owner-a")).rejects.toThrow();
   setRecordingIdentity({ id: "test-user", role: "user" });
-  expect(await (await recordingStore.read("owner-a")).file.text()).toBe("private audio");
+  expect(await (await recordingStore.read("owner-a")).file.text()).toBe(
+    "private audio",
+  );
 });
 
 it("shows pre-login recordings only to the administrator", async () => {
@@ -111,13 +113,21 @@ it("shows pre-login recordings only to the administrator", async () => {
       const db = request.result;
       const tx = db.transaction("recordings", "readwrite");
       tx.objectStore("recordings").put({ ...draft, ownerId: undefined });
-      tx.oncomplete = () => { db.close(); resolve(); };
-      tx.onabort = () => { db.close(); reject(tx.error); };
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
     };
   });
   expect(await recordingStore.list()).toEqual([]);
   setRecordingIdentity({ id: "admin", role: "admin" });
-  expect((await recordingStore.list()).map((row) => row.id)).toEqual(["legacy"]);
+  expect((await recordingStore.list()).map((row) => row.id)).toEqual([
+    "legacy",
+  ]);
 });
 
 it("rejects a corrupted missing chunk instead of silently producing truncated audio", async () => {
@@ -144,7 +154,7 @@ it("rejects a corrupted missing chunk instead of silently producing truncated au
 
 it("reports unsupported storage instead of claiming the recording was saved", async () => {
   vi.stubGlobal("indexedDB", undefined);
-  await expect(create()).rejects.toThrow("không hỗ trợ");
+  await expect(create()).rejects.toThrow("chưa hỗ trợ");
 });
 
 it("rolls back both chunk and byte count if the storage transaction aborts", async () => {
