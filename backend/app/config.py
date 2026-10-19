@@ -15,6 +15,7 @@ class Settings(BaseModel):
     gemini_model: str = Field(default='gemini-2.5-flash', min_length=1, pattern=r'^[\w.-]+$')
     portal_url: str = 'http://127.0.0.1:8000/api/demo-portal/quizzes'
     portal_token: SecretStr = SecretStr('local-demo-token')
+    session_cookie_secure: bool = False
     frontend_origins: str = 'http://localhost:3000,http://127.0.0.1:3000'
     connect_timeout: float = Field(default=10, gt=0, le=60)
     read_timeout: float = Field(default=180, gt=0, le=600)

@@ -2,6 +2,7 @@ import { vi } from "@/content/vi";
 
 export type RecordingDraft = {
   id: string;
+  ownerId?: string;
   title: string;
   course: string;
   filename: string;
@@ -16,6 +17,15 @@ export type RecordingDraft = {
 type StoredChunk = { recordingId: string; index: number; blob: Blob };
 export const RECORDING_DB = "lectureflow-recordings-v1";
 export const MAX_RECORDING_BYTES = 250 * 1024 * 1024;
+type RecordingIdentity = { id: string; role: "user" | "admin" };
+let identity: RecordingIdentity | null = null;
+export function setRecordingIdentity(value: RecordingIdentity | null) { identity = value; }
+function canAccess(draft: RecordingDraft) {
+  return !!identity && (draft.ownerId === identity.id || (!draft.ownerId && identity.role === "admin"));
+}
+function requireAccess(draft: RecordingDraft | undefined): asserts draft is RecordingDraft {
+  if (!draft || !canAccess(draft)) throw new Error(vi.recordings.missing);
+}
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -99,8 +109,10 @@ export const recordingStore = {
       "id" | "title" | "course" | "filename" | "mime"
     >,
   ): Promise<RecordingDraft> {
+    if (!identity) return Promise.reject(new Error(vi.recordings.unavailable));
     const record: RecordingDraft = {
       ...draft,
+      ownerId: identity.id,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       state: "recording",
@@ -116,7 +128,7 @@ export const recordingStore = {
     return transaction(["recordings"], "readonly", (tx, done) => {
       tx.objectStore("recordings").getAll().onsuccess = (event) => {
         const rows = (event.target as IDBRequest<RecordingDraft[]>).result;
-        done(rows.sort((a, b) => b.createdAt - a.createdAt));
+        done(rows.filter(canAccess).sort((a, b) => b.createdAt - a.createdAt));
       };
     });
   },
@@ -129,8 +141,8 @@ export const recordingStore = {
         records.get(id).onsuccess = (event) => {
           const draft = (event.target as IDBRequest<RecordingDraft | undefined>)
             .result;
+          try { requireAccess(draft); } catch { return fail(vi.recordings.missing); }
           if (
-            !draft ||
             draft.state !== "recording" ||
             index !== draft.chunkCount ||
             !blob.size
@@ -161,7 +173,7 @@ export const recordingStore = {
       records.get(id).onsuccess = (event) => {
         const draft = (event.target as IDBRequest<RecordingDraft | undefined>)
           .result;
-        if (!draft) return fail(vi.recordings.missing);
+        try { requireAccess(draft); } catch { return fail(vi.recordings.missing); }
         const updated = {
           ...draft,
           state: draft.state === "recording" ? state : draft.state,
@@ -178,7 +190,8 @@ export const recordingStore = {
       records.get(id).onsuccess = (event) => {
         const draft = (event.target as IDBRequest<RecordingDraft | undefined>)
           .result;
-        if (!draft || draft.state === "recording")
+        try { requireAccess(draft); } catch { return fail(vi.recordings.missing); }
+        if (draft.state === "recording")
           return fail(vi.recordings.missing);
         records.put({
           ...draft,
@@ -197,7 +210,7 @@ export const recordingStore = {
         tx.objectStore("recordings").get(id).onsuccess = (event) => {
           const draft = (event.target as IDBRequest<RecordingDraft | undefined>)
             .result;
-          if (!draft) return fail(vi.recordings.missing);
+          try { requireAccess(draft); } catch { return fail(vi.recordings.missing); }
           const chunks: Blob[] = [];
           let bytes = 0;
           const request = tx
@@ -232,20 +245,18 @@ export const recordingStore = {
     );
   },
   remove(id: string): Promise<void> {
-    return transaction(["recordings", "chunks"], "readwrite", (tx, done) => {
-      tx.objectStore("recordings").delete(id);
-      const request = tx
-        .objectStore("chunks")
-        .index("recordingId")
-        .openCursor(IDBKeyRange.only(id));
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (cursor) {
-          cursor.delete();
-          cursor.continue();
-        }
+    return transaction(["recordings", "chunks"], "readwrite", (tx, done, fail) => {
+      tx.objectStore("recordings").get(id).onsuccess = (event) => {
+        const draft = (event.target as IDBRequest<RecordingDraft | undefined>).result;
+        try { requireAccess(draft); } catch { return fail(vi.recordings.missing); }
+        tx.objectStore("recordings").delete(id);
+        const request = tx.objectStore("chunks").index("recordingId").openCursor(IDBKeyRange.only(id));
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (cursor) { cursor.delete(); cursor.continue(); }
+        };
+        done();
       };
-      done();
     });
   },
 };

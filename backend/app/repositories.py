@@ -33,6 +33,20 @@ class Repository:
                     target_id TEXT NOT NULL, PRIMARY KEY(scope, key)
                 );
                 CREATE TABLE IF NOT EXISTS worker_heartbeats (id TEXT PRIMARY KEY, updated_at REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('user','admin')),
+                    active INTEGER NOT NULL DEFAULT 1, created_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+                    csrf_token TEXT NOT NULL, expires_at REAL NOT NULL, created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+                CREATE TABLE IF NOT EXISTS login_failures (
+                    email TEXT PRIMARY KEY, attempts INTEGER NOT NULL,
+                    window_start REAL NOT NULL, locked_until REAL NOT NULL DEFAULT 0
+                );
             ''')
 
     @contextmanager

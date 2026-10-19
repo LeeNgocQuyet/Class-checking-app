@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { vi } from "@/content/vi";
 import {
   BookOpen,
@@ -24,7 +25,12 @@ import { SavedRecordingsView } from "@/features/lecture/SavedRecordingsView";
 import Review from "@/features/quiz/Review";
 import ProcessingError from "@/features/lecture/ProcessingError";
 import type { WorkspaceViewModel } from "./useWorkspaceViewModel";
-export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
+import type { AuthUser } from "@/models/auth";
+import { authModel } from "@/models/auth";
+import { setCsrfToken } from "@/lib/http";
+import { setRecordingIdentity } from "@/models/recordings";
+export function WorkspaceView({ vm, user }: { vm: WorkspaceViewModel; user: AuthUser }) {
+  const [logoutError, setLogoutError] = useState("");
   const {
     lectures,
     health,
@@ -130,11 +136,15 @@ export function WorkspaceView({ vm }: { vm: WorkspaceViewModel }) {
           </div>
         </div>
         <div className="profile">
-          <div className="avatar">{vi.home.avatar}</div>
+          <div className="avatar">{user.email.slice(0, 2).toUpperCase()}</div>
           <div>
-            <strong>{vi.home.profileName}</strong>
-            <small>{vi.home.profileVersion}</small>
+            <strong>{user.email}</strong>
+            <small>{user.role === "admin" ? "Quản trị viên" : "Người dùng"}</small>
           </div>
+          <button type="button" disabled={captureActive || busy} onClick={() => void authModel.logout().then(() => {
+            setCsrfToken(""); setRecordingIdentity(null); window.location.assign("/login");
+          }).catch(() => setLogoutError("Không đăng xuất được. Hãy thử lại."))}>Đăng xuất</button>
+          {logoutError && <small role="alert">{logoutError}</small>}
         </div>
       </aside>
       <div className="main-shell">

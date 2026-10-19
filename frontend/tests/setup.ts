@@ -1,3 +1,5 @@
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import { cleanup } from "@testing-library/react";
-afterEach(cleanup);
+import { setRecordingIdentity } from "@/models/recordings";
+beforeEach(() => setRecordingIdentity({ id: "test-user", role: "user" }));
+afterEach(() => { cleanup(); setRecordingIdentity(null); });

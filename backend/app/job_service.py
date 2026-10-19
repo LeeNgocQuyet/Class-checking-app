@@ -33,27 +33,27 @@ class JobService:
         target.update(job_id=job['id'], job_status=job['status'])
         return self.repo.save('lecture' if kind == 'transcribe' else 'quiz', target)
 
-    def demo(self, title, course, key=None):
-        return self.command('demo', key, [title, course], 'lecture', lambda:
-            self.bind('transcribe', self.lectures.create(title, course, 'Bài giảng mẫu', True)))
+    def demo(self, title, course, key=None, owner_id=None):
+        return self.command(f'demo:{owner_id}', key, [title, course], 'lecture', lambda:
+            self.bind('transcribe', self.lectures.create(title, course, 'Bài giảng mẫu', True, owner_id=owner_id)))
 
-    async def upload(self, root: Path, title, course, source, suffix, chunks):
+    async def upload(self, root: Path, title, course, source, suffix, chunks, owner_id=None):
         def accepted(lecture):
             lecture['status'] = 'QUEUED'
             return self.bind('transcribe', lecture)
-        lecture, _ = await self.lectures.accept_upload(root, title, course, source, suffix, chunks, accepted)
+        lecture, _ = await self.lectures.accept_upload(root, title, course, source, suffix, chunks, accepted, owner_id)
         return lecture
 
-    def retry_lecture(self, identifier, root, key=None):
+    def retry_lecture(self, identifier, root, key=None, owner_id=None):
         def submit():
             lecture = self.repo.get('lecture', identifier)
             if lecture.get('job_id') and self.queue.get(lecture['job_id'])['status'] in ('QUEUED','RUNNING','RETRY_WAIT'):
                 return lecture
             lecture, _ = self.lectures.retry(identifier, root)
             return self.bind('transcribe', lecture, retry=True)
-        return self.command('retry_lecture', key, identifier, 'lecture', submit)
+        return self.command(f'retry_lecture:{owner_id}', key, identifier, 'lecture', submit)
 
-    def generate(self, lecture_id, key=None):
+    def generate(self, lecture_id, key=None, owner_id=None):
         def submit():
             for existing in self.repo.list('quiz'):
                 if existing['lecture_id'] == lecture_id and existing.get('job_id'):
@@ -63,9 +63,9 @@ class JobService:
             if quiz['status'] in ('GENERATING','PROCESSING_AI'):
                 return self.bind('generate', quiz, retry=True)
             return quiz
-        return self.command('generate', key, lecture_id, 'quiz', submit)
+        return self.command(f'generate:{owner_id}', key, lecture_id, 'quiz', submit)
 
-    def publish(self, identifier, revision, key=None):
+    def publish(self, identifier, revision, key=None, owner_id=None):
         def submit():
             quiz = self.repo.get('quiz', identifier)
             self.quizzes.check_revision(quiz, revision)
@@ -79,7 +79,7 @@ class JobService:
                     return quiz
             quiz.update(sync_status='SYNCING', error=None, error_info=None)
             return self.bind('publish', quiz, revision, retry=True)
-        return self.command('publish', key, [identifier, revision], 'quiz', submit)
+        return self.command(f'publish:{owner_id}', key, [identifier, revision], 'quiz', submit)
 
     def recover_legacy(self, root):
         # Only adopt pre-M2 active records. Never reset jobs owned by a live worker.

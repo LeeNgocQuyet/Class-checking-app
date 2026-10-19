@@ -1,5 +1,8 @@
 # Bàn giao sang Ubuntu — 2026-09-22
 
+> Tài liệu này ghi lại trạng thái tại thời điểm bàn giao. Phạm vi đăng nhập đã
+> được mở rộng sau đó; xem [AUTH.md](AUTH.md) và README cho cách chạy hiện tại.
+
 ## Cập nhật mới nhất: M5
 
 Nhánh `codex/meet-recording-buffer` được tạo từ M4 chưa push. Đã bổ sung IndexedDB
