@@ -1,9 +1,12 @@
 "use client";
+import { useEffect, useState } from "react";
 import { vi } from "@/content/vi";
 import { Mic, Square, Radio, Download } from "lucide-react";
 import { time } from "@/lib/presentation";
 import type { CaptureViewModel } from "./useCaptureViewModel";
 export function CaptureView({ vm }: { vm: CaptureViewModel }) {
+  const [secure, setSecure] = useState(true);
+  useEffect(() => setSecure(window.isSecureContext !== false), []);
   const {
     recording,
     preparing,
@@ -43,12 +46,23 @@ export function CaptureView({ vm }: { vm: CaptureViewModel }) {
         <button
           className="primary"
           onClick={start}
-          disabled={disabled || preparing || vm.saving}
+          disabled={disabled || preparing || vm.saving || !secure}
         >
-          {vm.saving ? vi.recordings.saving : preparing ? vi.capture.preparing : vi.capture.start}
+          {vm.saving
+            ? vi.recordings.saving
+            : preparing
+              ? vi.capture.preparing
+              : vi.capture.start}
         </button>
       )}
-      {(recording || vm.saving) && <p role="status">{vi.recordings.saved(vm.savedBytes)}</p>}
+      {(recording || vm.saving) && (
+        <p role="status">{vi.recordings.saved(vm.savedBytes)}</p>
+      )}
+      {!secure && (
+        <div className="notice" role="status">
+          {vi.ui.secureRequired}
+        </div>
+      )}
       {vm.storageNotice && <p className="notice">{vm.storageNotice}</p>}
       {error && (
         <div className="error" role="alert">

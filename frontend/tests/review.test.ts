@@ -129,7 +129,8 @@ describe("Review ViewModel", () => {
     expect(empty.result.current.questions).toHaveLength(1);
     const valid = setup();
     act(() => valid.result.current.addQuestion());
-    expect(valid.result.current.questions[1].source_ids).toEqual(["source-1"]);
+    expect(valid.result.current.questions[1].source_ids).toEqual([]);
+    expect(valid.result.current.questions[1].correct_index).toBe(-1);
     expect(quiz.questions).toHaveLength(1);
   });
 });
