@@ -2,6 +2,10 @@
 
 Hệ thống hỗ trợ giảng viên chuyển nội dung bài giảng thành câu hỏi có nguồn, kiểm duyệt và gửi sang portal demo.
 
+Hiện trạng môi trường local/Azure và tiến độ: [CURRENT_STATE.md](docs/CURRENT_STATE.md).
+Hướng dẫn vận hành VM hiện có: [AZURE_RUNBOOK.md](docs/AZURE_RUNBOOK.md).
+Đối chiếu các tài liệu này trước khi áp dụng hướng dẫn hoặc kế hoạch triển khai cũ.
+
 ## Chạy trên Windows
 
 Yêu cầu Node.js 20.9+ và Python 3.11+. Môi trường hiện tại đã dùng Node 24 / Python 3.14.

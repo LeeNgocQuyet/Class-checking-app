@@ -1,7 +1,11 @@
 # Bàn giao sang Ubuntu — 2026-09-22
 
-> Tài liệu này ghi lại trạng thái tại thời điểm bàn giao. Phạm vi đăng nhập đã
-> được mở rộng sau đó; xem [AUTH.md](AUTH.md) và README cho cách chạy hiện tại.
+> **Tài liệu lịch sử, không phải hiện trạng deployment.** Từ thông tin người dùng
+> cung cấp ngày 19/10/2026, Azure VM đã chạy frontend/API/worker và Caddy bằng
+> systemd. Đọc [CURRENT_STATE.md](CURRENT_STATE.md) và
+> [AZURE_RUNBOOK.md](AZURE_RUNBOOK.md) trước khi tiếp tục. Các mô tả chưa deploy,
+> chưa auth hoặc chưa làm M4/M5 bên dưới thuộc thời điểm cũ; xác minh revision
+> trước khi áp dụng. GitHub main đã có auth; revision trên VM còn chưa xác nhận.
 
 ## Cập nhật mới nhất: M5
 
