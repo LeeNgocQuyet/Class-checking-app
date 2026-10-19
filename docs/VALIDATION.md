@@ -1,3 +1,22 @@
+# Giai đoạn 1 — 19/10/2026
+
+- Kiểm tra trên Windows, nhánh `codex/meet-recording-buffer`, Node.js 24.21.0,
+  Python 3.14.7 và Next.js 16.3.5.
+- Backend: `..\.venv\Scripts\python.exe -m pytest tests -q` trong `backend`:
+  **70 passed**, 2 deprecation warnings từ Starlette/httpx và AnyIO.
+- Frontend: `npm.cmd test` trong `frontend`: **38 passed**, 9 test files.
+- `npm.cmd run typecheck` và `npm.cmd run build` trong `frontend`: đạt.
+  Build tạo thành công các route `/`, `/_not-found` và `/portal`.
+- Lần rà soát trước bị giới hạn sandbox: Python không truy cập được thư mục tạm,
+  Vitest gặp `spawn EPERM`. Chạy test/build ngoài sandbox đã thành công với cấu
+  hình hiện có; không cần sửa mã ứng dụng hoặc dependency để xử lý các lỗi này.
+- Các kiểm thử bao gồm approval/revision/source validation, retry xuất bản không
+  trùng, phục hồi worker sau khi tiến trình bị dừng, upload tiếp tục và bộ đệm
+  bản ghi IndexedDB. Provider/MediaRecorder fixture chỉ dùng trong kiểm thử;
+  kết quả không chứng minh chất lượng AI hoặc âm thanh Chrome/Meet thực tế.
+- Chưa nghiệm thu Chrome/Meet, gọi AI thật, Ubuntu, Docker/Compose hoặc deploy.
+  Bước tiếp theo là nghiệm thu luồng với bài giảng thật theo giai đoạn 2.
+
 # M2 durable worker — 21/09/2026
 
 - 59 backend tests passed, including transaction rollback, concurrent claims, lease fencing,

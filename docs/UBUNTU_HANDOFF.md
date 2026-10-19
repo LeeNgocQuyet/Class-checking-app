@@ -5,7 +5,7 @@
 Nhánh `codex/meet-recording-buffer` được tạo từ M4 chưa push. Đã bổ sung IndexedDB
 để lưu các đoạn Meet, khôi phục/upload giữ metadata M4, cảnh báo partial/quota,
 Web Locks giữa tab và xóa có xác nhận. Đọc `docs/RECORDING_BUFFER.md`.
-M1 chọn model vẫn hoãn; M3 vẫn chưa làm. Các mục M4/M5 chưa làm bên dưới là lịch sử.
+M1 chọn model vẫn hoãn; M3 vẫn chưa làm. Mục Tiến độ bên dưới đã cập nhật M4/M5.
 Khi chuyển Ubuntu cần mang theo cả nhánh có M4/M5, `npm ci` để cài dev dependency
 fake-indexeddb nếu chạy test, và nghiệm thu Chrome thật. IndexedDB trên Windows
 không tự chuyển sang Ubuntu; tải bản ghi cần giữ thành file trước khi đổi OS.
@@ -50,8 +50,15 @@ triển khai domain interfaces. Backend phải giữ approval/revision/source ru
   Xem DURABLE_WORKER.md để biết giới hạn và checkpoint nghiệm thu.
 - M3: mới thống nhất kế hoạch bên dưới, CHƯA có Dockerfile/Compose hoặc deploy
   được xác minh trong checkout Windows tại thời điểm bàn giao.
-- M4: upload tiếp tục sau gián đoạn — chưa làm.
-- M5: bộ đệm capture Meet bằng IndexedDB — chưa làm.
+- M4: đã triển khai upload theo phần có checksum, pause/resume, complete
+  idempotent và công cụ dọn tạm offline. Cần nghiệm thu Chrome/Ubuntu thực tế;
+  xem `docs/RESUMABLE_UPLOAD.md`.
+- M5: đã triển khai bộ đệm capture Meet bằng IndexedDB, khôi phục/tải về,
+  Web Locks và xóa có xác nhận. Cần nghiệm thu Chrome/Ubuntu thực tế;
+  xem `docs/RECORDING_BUFFER.md`.
+
+Nghiệm thu giai đoạn 1 ngày 19/10/2026 trên Windows: 70 backend tests,
+38 frontend tests, TypeScript và production build đạt. Xem `docs/VALIDATION.md`.
 
 Lần nghiệm thu M2 trước đây ghi nhận 59 backend tests, 17 frontend tests và
 frontend build/typecheck đạt trên Windows. Đây là kết quả lịch sử, cần kiểm tra
