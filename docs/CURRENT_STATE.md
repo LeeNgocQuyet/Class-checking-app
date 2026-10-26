@@ -4,7 +4,29 @@ Cập nhật: 19/10/2026. Đọc tài liệu này trước khi lập kế hoạc
 Đây là hiện trạng có ghi nguồn xác nhận, không phải chứng nhận nghiệm thu Azure.
 Hướng dẫn vận hành: [AZURE_RUNBOOK.md](AZURE_RUNBOOK.md).
 
-## Nguồn thông tin
+## Đối chiếu VM ngày 27/10/2026
+
+Nguồn: đầu ra terminal SSH do người dùng gửi ngày 27/10/2026, không phải phiên SSH
+trực tiếp của agent.
+
+- Checkout VM ở nhánh `main`, HEAD `49ce107` (22/09/2026, merge PR #8), trước
+  commit auth `0db9b26` và các thay đổi UI ngày 19/10. Chưa đối chiếu revision
+  thực tế của tiến trình API/worker hoặc build frontend đang phục vụ.
+- `git status --short` chỉ liệt kê ba file untracked: `backend/--host`,
+  `backend/--port`, `backend/--root-path`. Chưa xác định nội dung; giữ nguyên.
+- `lectureflow-api`, `lectureflow-worker`, `lectureflow-frontend`, `caddy` đều
+  `active`; kết quả này không thay thế kiểm tra health hoặc nghiệm thu chức năng.
+- API/worker chạy với user `azureuser`, WorkingDirectory
+  `/home/azureuser/Class-checking-app/backend`; frontend cùng user, thư mục
+  `/home/azureuser/Class-checking-app/frontend`.
+- Thuộc tính `EnvironmentFiles` không xuất hiện trong đầu ra được gửi. Chưa
+  xác nhận cách nạp env, ExecStart/virtualenv, DATA_DIR, cấu hình Caddy hoặc key.
+- Chưa pull, build, restart hoặc cập nhật ứng dụng trên VM trong bước đối chiếu này.
+
+Các thông tin ngày 19/10 bên dưới giữ làm lịch sử; dùng đối chiếu trên cho HEAD
+checkout VM, không suy ra rằng tiến trình/build đang chạy cùng HEAD đó.
+
+## Nguồn thông tin (ghi nhận ngày 19/10/2026)
 
 - **Người dùng cung cấp ngày 19/10/2026:** cấu hình và kết quả deployment Azure
   bên dưới. Chưa có đầu ra SSH được đối chiếu trong phiên này.

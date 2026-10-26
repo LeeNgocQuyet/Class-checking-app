@@ -1,141 +1,116 @@
-# Bàn giao sang Ubuntu — 2026-09-22
+# Bàn giao Ubuntu — lịch sử và điểm tiếp tục
 
-> **Tài liệu lịch sử, không phải hiện trạng deployment.** Từ thông tin người dùng
-> cung cấp ngày 19/10/2026, Azure VM đã chạy frontend/API/worker và Caddy bằng
-> systemd. Đọc [CURRENT_STATE.md](CURRENT_STATE.md) và
-> [AZURE_RUNBOOK.md](AZURE_RUNBOOK.md) trước khi tiếp tục. Các mô tả chưa deploy,
-> chưa auth hoặc chưa làm M4/M5 bên dưới thuộc thời điểm cũ; xác minh revision
-> trước khi áp dụng. GitHub main đã có auth; revision trên VM còn chưa xác nhận.
+Cập nhật đối chiếu: 27/10/2026. Bản bàn giao gốc được lập ngày 22/09/2026.
 
-## Cập nhật mới nhất: M5
+> Tài liệu này giữ bối cảnh lịch sử, không thay thế hiện trạng hoặc hướng dẫn vận
+> hành. Trước khi tiếp tục, đọc [CURRENT_STATE.md](CURRENT_STATE.md),
+> [AZURE_RUNBOOK.md](AZURE_RUNBOOK.md) và [AGENTS.md](../AGENTS.md).
+> Không áp dụng kế hoạch Docker cũ như một yêu cầu triển khai hiện tại.
 
-Nhánh `codex/meet-recording-buffer` được tạo từ M4 chưa push. Đã bổ sung IndexedDB
-để lưu các đoạn Meet, khôi phục/upload giữ metadata M4, cảnh báo partial/quota,
-Web Locks giữa tab và xóa có xác nhận. Đọc `docs/RECORDING_BUFFER.md`.
-M1 chọn model vẫn hoãn; M3 vẫn chưa làm. Mục Tiến độ bên dưới đã cập nhật M4/M5.
-Khi chuyển Ubuntu cần mang theo cả nhánh có M4/M5, `npm ci` để cài dev dependency
-fake-indexeddb nếu chạy test, và nghiệm thu Chrome thật. IndexedDB trên Windows
-không tự chuyển sang Ubuntu; tải bản ghi cần giữ thành file trước khi đổi OS.
+## Điểm tiếp tục ngày 27/10/2026
 
-## Cập nhật sau bàn giao: M4
+Nguồn xác nhận được phân biệt theo môi trường:
 
-Người dùng yêu cầu triển khai M4 trước khi tiếp tục M3. Nhánh `codex/resumable-upload`
-được tạo từ origin/main eabe130 (đã có M2), mang theo tài liệu bàn giao này.
-Đã bổ sung upload theo phần, checksum, resume, hoàn tất idempotent, UI progress/pause
-và công cụ dọn phần tạm offline. Đọc `docs/RESUMABLE_UPLOAD.md` và kiểm tra Git/test
-hiện tại. M3 vẫn chưa triển khai; các mục "M4 chưa làm" bên dưới là lịch sử trước
-lần cập nhật này. Không cần triển khai lại M4 khi chuyển Ubuntu; cần nghiệm thu
-Chrome/Ubuntu theo checklist trong tài liệu mới. Chưa push nhánh trong phiên này.
-
-## Đọc trước khi tiếp tục
-
-Đọc `AGENTS.md`, `README.md`, `docs/AI_RELIABILITY.md` và
-`docs/DURABLE_WORKER.md`. Đây là context bàn giao; luôn kiểm tra code và Git hiện
-tại trước khi sửa. Người dùng chuyển sang Ubuntu dual boot để hoàn thiện dự án.
-
-## Mục tiêu và phạm vi
-
-LectureFlow: thu âm tab Google Meet trên Chrome hoặc upload media → STT → tạo
-MCQ có source IDs → giảng viên chỉnh sửa, phê duyệt → xuất bản sang mock portal.
-Ưu tiên xử lý quota API, chạy độc lập khỏi máy phát triển và phục hồi khi lỗi.
-Không âm thầm dùng dữ liệu mẫu thay cho nội dung thật. API keys chỉ ở backend.
-Chưa có đăng nhập, tích hợp trường thật hoặc phạm vi production.
-
-Stack: Next.js/TypeScript/Tailwind; FastAPI/Pydantic/SQLite; FFmpeg; Groq STT và
-Gemini. Routes chỉ kiểm tra transport; services giữ nghiệp vụ; adapter bên ngoài
-triển khai domain interfaces. Backend phải giữ approval/revision/source rules.
-
-## Tiến độ
-
-- M0: người dùng thông báo đã merge vào main.
-- M1: đánh giá/chọn model ngôn ngữ còn tạm hoãn. Đã có cấu hình AI, retry hữu hạn,
-  pacing, checkpoint STT, ngân sách token và cache nhóm quiz. Không hiểu việc này
-  là đã nghiệm thu chất lượng AI thật.
-- M2: đã triển khai hàng đợi SQLite bền vững và worker riêng. Người dùng thông báo
-  đã merge vào main. API trả 202 + job_id; transaction, lease, heartbeat, token
-  sở hữu chống worker cũ ghi đè; lịch retry bền vững; publication idempotency.
-  Xem DURABLE_WORKER.md để biết giới hạn và checkpoint nghiệm thu.
-- M3: mới thống nhất kế hoạch bên dưới, CHƯA có Dockerfile/Compose hoặc deploy
-  được xác minh trong checkout Windows tại thời điểm bàn giao.
-- M4: đã triển khai upload theo phần có checksum, pause/resume, complete
-  idempotent và công cụ dọn tạm offline. Cần nghiệm thu Chrome/Ubuntu thực tế;
-  xem `docs/RESUMABLE_UPLOAD.md`.
-- M5: đã triển khai bộ đệm capture Meet bằng IndexedDB, khôi phục/tải về,
-  Web Locks và xóa có xác nhận. Cần nghiệm thu Chrome/Ubuntu thực tế;
-  xem `docs/RECORDING_BUFFER.md`.
-
-Nghiệm thu giai đoạn 1 ngày 19/10/2026 trên Windows: 70 backend tests,
-38 frontend tests, TypeScript và production build đạt. Xem `docs/VALIDATION.md`.
-
-Lần nghiệm thu M2 trước đây ghi nhận 59 backend tests, 17 frontend tests và
-frontend build/typecheck đạt trên Windows. Đây là kết quả lịch sử, cần kiểm tra
-lại trên Ubuntu; không phải kết quả test của lần bàn giao này.
-
-## Git và cách làm việc
-
-Checkout Windows khi bàn giao: `codex/durable-worker`, theo dõi
-`origin/codex/durable-worker`, sạch trước khi thêm tài liệu này. Chưa fetch để xác
-minh main mới nhất. M2 có các commit 762123e, f80bd84, 5d9e720.
-
-Trên Ubuntu: kiểm tra `git status`, fetch origin và xác minh M2 đã nằm trong main;
-chỉ fast-forward khi phù hợp. Tạo nhánh `codex/m3-ubuntu` từ main đã xác minh.
-Người dùng muốn xử lý từng phần và commit theo checkpoint. Không tự push hoặc
-provision dịch vụ trả phí khi chưa được yêu cầu. Không ghi đè thay đổi có sẵn.
-
-## Kế hoạch M3 đã đề xuất
-
-Một VPS Ubuntu + Docker Compose, gồm Caddy, frontend Next.js, backend FastAPI và
-MỘT worker. SQLite và media dùng chung volume trên ổ đĩa local cùng host.
-Không đưa SQLite lên network filesystem; chưa cần Redis/Celery, Kubernetes,
-microservices, CloudFront hay API Gateway. AI tiếp tục qua API nên chưa cần GPU.
-Cloud không làm tăng quota AI miễn phí.
-
-| Checkpoint | Công việc | Nghiệm thu |
+| Môi trường | Bằng chứng | Giới hạn |
 |---|---|---|
-| CP3.1 | Dockerfile, Compose, env/network | Frontend → API → worker chạy local bằng Compose |
-| CP3.2 | Volume, restart policy, health check | Recreate container giữ dữ liệu; worker nhận lại job bị ngắt |
-| CP3.3 | VPS, DNS, Caddy HTTPS, giới hạn truy cập | Domain HTTPS và Chrome capture/upload hoạt động |
-| CP3.4 | Backup SQLite nhất quán + media, bản sao ngoài VPS | Khôi phục thành công vào môi trường sạch |
+| Windows | Checkout `codex/ui-cleanup`, HEAD `6a6a5eb`; đã tích hợp main có auth bằng merge `d127be7` | Các commit mới chưa nằm trong nhánh UI trên GitHub tại lần đối chiếu |
+| GitHub | API xác nhận PR [#10](https://github.com/LeeNgocQuyet/Class-checking-app/pull/10) đang mở từ `codex/ui-cleanup` (`f51cada`) vào `main` (`0db9b26`), `mergeable=false` | Tạo PR chưa đưa các commit local lên GitHub; phải kiểm tra lại sau khi cập nhật nhánh |
+| Azure VM | Đầu ra SSH do người dùng gửi: checkout `main` tại `49ce107`, ngày 22/09; API, worker, frontend và Caddy đều `active` | Chưa đối chiếu revision thực tế của tiến trình hoặc frontend build; `active` không chứng minh luồng ứng dụng hoạt động |
 
-Bắt đầu CP3.1–CP3.2 trên Ubuntu local, chưa cần thuê VPS. Ngân sách, nhà cung cấp,
-domain và VPS chưa chốt. Ước lượng ban đầu 2 vCPU/4 GB RAM/40–80 GB SSD cho nhóm
-thử nghiệm nhỏ, cần đo thực tế. M3 là server thử nghiệm giới hạn truy cập, chưa
-phải mở công khai cho mọi người khi chưa có authentication.
+VM `lectureflow-vm` đã tồn tại; không cần thuê VPS mới để tiếp tục. Repo trên VM
+là `/home/azureuser/Class-checking-app`. API và worker chạy dưới user `azureuser`
+từ thư mục `backend`; frontend cùng user từ thư mục `frontend`.
 
-Điểm cần sửa/kiểm tra khi container hóa:
+`git status --short` trên VM liệt kê ba file untracked `backend/--host`,
+`backend/--port`, `backend/--root-path`. Chưa biết nội dung; giữ nguyên, không
+chạy `git clean` hoặc reset để làm sạch. Đầu ra được gửi chưa xác nhận ExecStart,
+virtualenv, env file hay DATA_DIR thực tế của từng dịch vụ.
 
-- Script hiện tại là PowerShell; bổ sung hướng dẫn/lệnh Linux hoặc Compose.
-- Next.js hiện bind 127.0.0.1; container cần bind 0.0.0.0 bên trong.
-- BACKEND_URL dùng DNS service backend; PORTAL_URL của worker phải tới API bằng
-  service DNS, không dùng loopback của container worker.
-- API và worker cùng DATA_DIR và cấu hình provider; key không được bake vào image.
-- Đóng gói và kiểm tra FFmpeg trên Linux, khóa dependency/runtime phù hợp.
-- Proxy phải hỗ trợ giới hạn upload hiện tại; giữ cùng origin cho trình duyệt.
-- Kiểm tra Chrome tab audio thực tế trên Ubuntu; không suy luận thành công từ test.
-- Backup SQLite đang dùng WAL phải nhất quán; không chỉ copy file .sqlite đang chạy.
-- restart policy không tự sửa container bị đánh dấu unhealthy; thiết kế kiểm tra
-  và phục hồi cần phản ánh điều đó.
+GitHub main đã có đăng nhập, vai trò user/admin, session, CSRF và quyền sở hữu dữ
+liệu từ PR #9. HEAD checkout VM được báo cáo ở trước phần auth; chưa đủ bằng chứng
+để kết luận hành vi của các tiến trình đang chạy. Không tắt hoặc bỏ qua auth khi
+nâng cấp. Xem [AUTH.md](AUTH.md) của đúng phiên bản sẽ triển khai.
 
-## Chuyển máy an toàn
+## Trình tự tiếp tục cập nhật
 
-Ưu tiên clone vào filesystem Linux trong home, chẳng hạn `~/projects/duan`.
-Mang tài liệu này theo nếu nó chưa có trên remote. Không chép `.venv`,
-`node_modules`, `.next` từ Windows; tạo/cài lại dependency cho Linux.
+1. Đối chiếu local, nhánh nguồn PR và main mới nhất. Giữ các thay đổi UI và tài
+   liệu đang có. Giải quyết conflict theo nội dung, giữ cả auth và các cải tiến
+   upload/capture; không chọn toàn bộ một phía một cách máy móc.
+2. Đưa các commit cần triển khai lên nhánh nguồn, kiểm tra lại diff và trạng thái
+   PR #10. Chỉ cập nhật VM từ main sau khi PR đã merge và đã xác định commit đích.
+3. Trên VM, xác nhận ExecStart, Python/Node, env file, DATA_DIR chung API/worker,
+   Caddy routing và build đang phục vụ theo [AZURE_RUNBOOK.md](AZURE_RUNBOOK.md).
+   Không gửi nội dung `.env`, mật khẩu hoặc key lên Git/chat.
+4. Ghi commit cũ, chuẩn bị rollback và sao lưu SQLite nhất quán cùng media trước
+   khi code mới mở/migrate database. Tính đến WAL và các tiến trình đang ghi;
+   không coi việc copy riêng file `.sqlite` đang chạy là backup đã kiểm chứng.
+5. Lấy code bằng fast-forward khi Git cho phép; nếu có divergence/thay đổi cục bộ,
+   dừng để đối chiếu thay vì reset. Giữ `.env`, database, media và file untracked.
+   Cài dependency/build theo đúng đường dẫn đã xác minh; không dùng `.venv`,
+   `node_modules` hoặc `.next` sao chép từ Windows.
+6. Chuẩn bị tài khoản admin bằng CLI của bản mới, dùng đúng cấu hình và database
+   mà dịch vụ sử dụng. Admin đầu tiên nhận dữ liệu cũ chưa có chủ sở hữu; kiểm
+   tra đăng nhập và quyền dữ liệu sau cập nhật. Xem [AUTH.md](AUTH.md).
+7. Restart dịch vụ khi đã sẵn sàng, kiểm tra health trực tiếp và qua Caddy, worker,
+   đăng nhập, UI và dữ liệu cũ. Chạy audio thật được phép sử dụng qua upload →
+   transcript → MCQ → sửa/duyệt → publish; kiểm tra retry không tạo bản xuất bản trùng.
 
-`backend/.env` và `backend/data` không nằm trong Git. Nếu cần giữ dữ liệu cũ:
-dừng cả API và worker trên Windows, sao lưu rồi chép toàn bộ `backend/data`
-(bao gồm SQLite và media) sang Ubuntu. Giữ bản Windows làm dự phòng. Kiểm tra
-đường dẫn tuyệt đối Windows được lưu trong DB/config trước khi chạy; nếu có,
-viết migration hoặc hướng dẫn chuyển phù hợp, không mặc định dữ liệu portable.
-Chép secret riêng tư, không gửi vào hội thoại hoặc commit. Đổi DATA_DIR dạng
-`C:/...` nếu có sang đường dẫn Linux. Nếu không cần dữ liệu cũ, tạo môi trường
-mới từ `.env.example` và dùng demo fixture có nhãn để smoke test.
+Đây là trình tự chuẩn bị, chưa phải xác nhận đã push, merge, backup, build hoặc
+restart VM. Lệnh cài/build/restart cụ thể cần dựa trên cấu hình systemd thực tế.
 
-## Prompt cho phiên mới
+Domain/HTTPS, Chrome capture qua địa chỉ truy cập thật, backup/restore và rollback
+vẫn cần nghiệm thu. Theo báo cáo ngày 19/10 VM đang dùng HTTP public qua Caddy;
+chưa có bằng chứng mới thay thế thông tin này. Khi có HTTPS, đối chiếu cookie
+secure và frontend origins theo [AUTH.md](AUTH.md). Không tự chuyển hệ thống sang
+Docker hoặc mở rộng thành production trong bước cập nhật này.
 
-> Tôi tiếp tục LectureFlow trên Ubuntu sau khi chuyển từ Windows dual boot.
-> Hãy đọc AGENTS.md và docs/UBUNTU_HANDOFF.md cùng các tài liệu được tham chiếu.
-> M2 đã được tôi merge; M1 chọn model vẫn hoãn. Kiểm tra Git và môi trường trước,
-> xác minh main có M2, tạo nhánh codex/m3-ubuntu rồi triển khai CP3.1–CP3.2 của M3,
-> kiểm thử và commit từng phần. Chưa thuê cloud hoặc deploy public. Giữ nguyên
-> dữ liệu/thay đổi có sẵn và báo rõ checkpoint hoàn thành, phần chưa kiểm chứng.
+## Các phần đã triển khai trong mã nguồn
+
+LectureFlow hỗ trợ thu tab Chrome/Meet hoặc upload media → STT → MCQ có source
+IDs → giảng viên chỉnh sửa, phê duyệt → xuất bản sang mock portal.
+
+- M1: đã có cấu hình AI, retry hữu hạn, pacing, checkpoint STT và ngân sách token/
+  cache quiz. Đánh giá chất lượng và chọn model bằng bài giảng thật còn cần làm;
+  không coi cấu hình key hoặc test fixture là bằng chứng AI hoạt động thật.
+- M2: hàng đợi SQLite bền vững, worker riêng, lease/heartbeat và retry publication
+  có idempotency. Xem [DURABLE_WORKER.md](DURABLE_WORKER.md).
+- M4: upload theo phần, checksum, pause/resume, hoàn tất idempotent và công cụ dọn
+  phần tạm. Xem [RESUMABLE_UPLOAD.md](RESUMABLE_UPLOAD.md).
+- M5: lưu đoạn capture bằng IndexedDB, khôi phục/tải về, Web Locks và xóa có xác
+  nhận. Xem [RECORDING_BUFFER.md](RECORDING_BUFFER.md).
+- Auth: đã có trên main. UI mới trên local đã tích hợp auth và cải thiện điều
+  hướng, bộ lọc, bản nháp và kiểm duyệt; xem [UI_REVIEW.md](UI_REVIEW.md).
+
+Kết quả được ghi ngày 19/10 trên Windows sau tích hợp auth: 76 backend tests,
+50 frontend tests và production build/TypeScript đạt. Đây là kết quả lịch sử,
+không phải test chạy lại ngày 27/10 hoặc nghiệm thu Azure. Mốc 70/38 là trước
+khi tích hợp auth; mốc M2 59/17 còn cũ hơn. Xem [VALIDATION.md](VALIDATION.md).
+
+Không có tích hợp trường thật. Không âm thầm dùng fixture thay nội dung upload.
+Routes chỉ kiểm tra transport; services giữ workflow và approval/revision/source/
+publication rules; adapter AI/portal triển khai domain interfaces. Key ở backend.
+
+## Bối cảnh bàn giao cũ tháng 09/2026
+
+Lúc đầu người dùng dự định chuyển Windows sang Ubuntu dual boot và cân nhắc một
+VPS với Docker Compose, gồm Caddy, Next.js, FastAPI và một worker, dùng SQLite/
+media trên cùng host. CP3.1–CP3.2 đề xuất đóng gói và phục hồi container; CP3.3 là
+HTTPS/capture; CP3.4 là backup/restore. Kế hoạch đó chưa phải bằng chứng đã triển
+khai Docker và đã được điều chỉnh sau khi ghi nhận Azure systemd/Caddy đang có.
+Không cần dựng lại M4/M5 hoặc tự tạo nhánh `codex/m3-ubuntu` theo prompt cũ.
+
+Khi chuyển máy, IndexedDB gắn với origin/profile trình duyệt và không tự chuyển
+Windows → Ubuntu hoặc lên cloud. Xuất file bản ghi cần giữ trước khi đổi môi
+trường. Nếu chuyển dữ liệu backend, sao lưu nhất quán và kiểm tra đường dẫn tuyệt
+đối trong database/config; không mặc định dữ liệu portable. Chỉ rõ demo fixture
+nếu dùng để smoke test, không dùng nó thay nghiệm thu audio thật.
+
+## Context cho phiên tiếp theo
+
+> Tôi tiếp tục cập nhật LectureFlow trên Azure VM Ubuntu đang chạy API, worker,
+> frontend và Caddy qua systemd. Đọc AGENTS.md, CURRENT_STATE.md và AZURE_RUNBOOK.md
+> trước; UBUNTU_HANDOFF.md là bối cảnh lịch sử. Theo đầu ra SSH ngày 27/10, checkout
+> VM ở main 49ce107; revision tiến trình/build chưa xác minh. PR #10 ui-cleanup →
+> main đã được tạo; kiểm tra lại head/base, conflict và commit local chưa push.
+> Giữ UI, auth, .env và dữ liệu; đối chiếu cấu hình, backup/rollback trước cập nhật.
+> Không tự chuyển Docker hoặc giả định test Windows chứng minh Azure hoạt động.
