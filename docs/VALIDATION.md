@@ -1,3 +1,40 @@
+# Cập nhật UI trên nền auth — 19/10/2026
+
+- Nhánh `codex/ui-cleanup` đã tích hợp `origin/main` (`0db9b26`) bằng merge
+  `d127be7`; giữ lại các chỉnh sửa UI và tài liệu trước đó.
+- Backend: **76 passed**, 2 cảnh báo deprecation Starlette/httpx và AnyIO.
+- Frontend: **50 passed**, 11 test files. Các test mới kiểm tra URL giữ vị trí
+  khi remount, bảo vệ dirty draft khi sidebar/Back/unload, xung đột revision giữ
+  nội dung, câu mới cần đáp án/nguồn hợp lệ, mất kết nối/phục hồi, lọc theo ngày,
+  portal lỗi không hiển thị như rỗng, component mở bài/chuyển tab và tiến độ byte
+  upload tiếp tục (kể cả phần cuối ngắn hơn 1 MiB).
+- `npm.cmd run build`: thành công, gồm TypeScript và các route `/`, `/login`,
+  `/portal`, `/_not-found`.
+- Không gọi AI thật, thay cấu hình key, triển khai lên Azure hoặc khẳng định đã
+  nghiệm thu Chrome audio/desktop/mobile bằng trình duyệt trong lần này.
+- Tiến trình local cũ vẫn trả 404 ở `/api/auth/me` và `/login` tại lần kiểm tra;
+  cần chạy lại đúng bản có auth để review. Không xem đó là kết quả của build mới.
+- Xem [UI_REVIEW.md](UI_REVIEW.md) để biết thay đổi và checklist review.
+
+# Giai đoạn 1 — 19/10/2026
+
+- Kiểm tra trên Windows, nhánh `codex/meet-recording-buffer`, Node.js 24.21.0,
+  Python 3.14.7 và Next.js 16.3.5.
+- Backend: `..\.venv\Scripts\python.exe -m pytest tests -q` trong `backend`:
+  **70 passed**, 2 deprecation warnings từ Starlette/httpx và AnyIO.
+- Frontend: `npm.cmd test` trong `frontend`: **38 passed**, 9 test files.
+- `npm.cmd run typecheck` và `npm.cmd run build` trong `frontend`: đạt.
+  Build tạo thành công các route `/`, `/_not-found` và `/portal`.
+- Lần rà soát trước bị giới hạn sandbox: Python không truy cập được thư mục tạm,
+  Vitest gặp `spawn EPERM`. Chạy test/build ngoài sandbox đã thành công với cấu
+  hình hiện có; không cần sửa mã ứng dụng hoặc dependency để xử lý các lỗi này.
+- Các kiểm thử bao gồm approval/revision/source validation, retry xuất bản không
+  trùng, phục hồi worker sau khi tiến trình bị dừng, upload tiếp tục và bộ đệm
+  bản ghi IndexedDB. Provider/MediaRecorder fixture chỉ dùng trong kiểm thử;
+  kết quả không chứng minh chất lượng AI hoặc âm thanh Chrome/Meet thực tế.
+- Chưa nghiệm thu Chrome/Meet, gọi AI thật, Ubuntu, Docker/Compose hoặc deploy.
+  Bước tiếp theo là nghiệm thu luồng với bài giảng thật theo giai đoạn 2.
+
 # M2 durable worker — 21/09/2026
 
 - 59 backend tests passed, including transaction rollback, concurrent claims, lease fencing,

@@ -19,12 +19,102 @@ export function useReviewViewModel(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [source, setSource] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const base = useRef({ id: quiz.id, revision: quiz.revision });
+  const dirtyRef = useRef(false);
   const player = useRef<HTMLAudioElement | null>(null);
   const pending = useRef(false);
   useEffect(() => {
+    if (base.current.id === quiz.id && base.current.revision === quiz.revision)
+      return;
+    if (base.current.id === quiz.id && dirtyRef.current) {
+      setConflict(true);
+      return;
+    }
+    base.current = { id: quiz.id, revision: quiz.revision };
     setQuestions(quiz.questions);
     setDirty(false);
+    dirtyRef.current = false;
+    setConflict(false);
   }, [quiz.id, quiz.revision]);
+  useEffect(() => {
+    const guard = (event: Event) => {
+      if (dirtyRef.current && !window.confirm(vi.review.discardChanges))
+        event.preventDefault();
+    };
+    const unload = (event: BeforeUnloadEvent) => {
+      if (dirtyRef.current) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    const link = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const anchor = (event.target as Element)?.closest?.(
+        "a[href]",
+      ) as HTMLAnchorElement | null;
+      if (
+        !anchor ||
+        anchor.target === "_blank" ||
+        anchor.hasAttribute("download") ||
+        anchor.getAttribute("href")?.startsWith("#")
+      )
+        return;
+      guard(event);
+    };
+    window.addEventListener("lectureflow:before-navigate", guard);
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", link, true);
+    return () => {
+      window.removeEventListener("lectureflow:before-navigate", guard);
+      window.removeEventListener("beforeunload", unload);
+      document.removeEventListener("click", link, true);
+    };
+  }, []);
+  function markDirty() {
+    dirtyRef.current = true;
+    setDirty(true);
+    setNotice("");
+  }
+  function useLatest() {
+    if (dirtyRef.current && !window.confirm(vi.review.discardChanges)) return;
+    base.current = { id: quiz.id, revision: quiz.revision };
+    setQuestions(quiz.questions);
+    dirtyRef.current = false;
+    setDirty(false);
+    setConflict(false);
+    setError("");
+    setSubmitted(false);
+  }
+  function downloadDraft() {
+    const url = URL.createObjectURL(
+      new Blob(
+        [
+          JSON.stringify(
+            { quiz_id: quiz.id, revision: base.current.revision, questions },
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      ),
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `lectureflow-draft-${quiz.id}.json`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const editable =
     ["DRAFT", "UNDER_REVIEW", "APPROVED"].includes(quiz.status) &&
     quiz.sync_status !== "SYNCING";
@@ -33,12 +123,12 @@ export function useReviewViewModel(
     setQuestions((q) =>
       q.map((v, i) => (i === index ? { ...v, ...patch } : v)),
     );
-    setDirty(true);
+    markDirty();
   }
   function removeQuestion(index: number) {
     if (!editable || pending.current || questions.length <= 1) return;
     setQuestions((q) => q.filter((_, i) => i !== index));
-    setDirty(true);
+    markDirty();
   }
   function addQuestion() {
     if (
@@ -51,20 +141,15 @@ export function useReviewViewModel(
     setQuestions((q) => [
       ...q,
       {
-        text: vi.review.newQuestion,
-        options: [
-          vi.review.optionA,
-          vi.review.optionB,
-          vi.review.optionC,
-          vi.review.optionD,
-        ],
-        correct_index: 0,
-        explanation: vi.review.newExplanation,
+        text: "",
+        options: ["", "", "", ""],
+        correct_index: -1,
+        explanation: "",
         difficulty: "medium",
-        source_ids: [lecture.segments[0].id],
+        source_ids: [],
       },
     ]);
-    setDirty(true);
+    markDirty();
   }
   function updateOption(index: number, optionIndex: number, value: string) {
     update(index, {
@@ -90,16 +175,64 @@ export function useReviewViewModel(
     }
   }
   function back() {
-    if (!dirty || window.confirm(vi.review.discardChanges)) onBack();
+    onBack();
   }
+  const questionErrors = questions.map((q) => ({
+    text:
+      q.text.trim().length < 3 || q.text.length > 2000
+        ? vi.ui.questionTextError
+        : "",
+    options:
+      q.options.length !== 4 ||
+      q.options.some((o) => !o.trim()) ||
+      new Set(q.options.map((o) => o.trim().toLocaleLowerCase())).size !== 4
+        ? vi.ui.optionsError
+        : "",
+    answer:
+      !Number.isInteger(q.correct_index) ||
+      q.correct_index < 0 ||
+      q.correct_index > 3
+        ? vi.ui.answerError
+        : "",
+    explanation:
+      q.explanation.trim().length < 3 || q.explanation.length > 4000
+        ? vi.ui.explanationError
+        : "",
+    sources:
+      !q.source_ids.length ||
+      q.source_ids.length > 20 ||
+      q.source_ids.some((id) => !lecture.segments.some((s) => s.id === id))
+        ? vi.ui.sourcesError
+        : "",
+  }));
   async function action(name: "save" | QuizAction) {
     if (pending.current) return;
+    if (conflict) {
+      setError(vi.ui.conflict);
+      return;
+    }
+    if (name === "save") {
+      setSubmitted(true);
+      if (
+        questionErrors.some((errors) => Object.values(errors).some(Boolean))
+      ) {
+        setError(vi.ui.invalidQuestion);
+        return;
+      }
+    }
+    if (name !== "save" && dirtyRef.current) return;
+    if (name === "close" && !window.confirm(vi.ui.closeConfirm)) return;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
-      if (name === "save") await model.save(quiz.id, quiz.revision, questions);
-      else await model.transition(quiz.id, quiz.revision, name);
+      if (name === "save") {
+        await model.save(quiz.id, base.current.revision, questions);
+        dirtyRef.current = false;
+        setDirty(false);
+        setSubmitted(false);
+        setNotice(vi.ui.saved);
+      } else await model.transition(quiz.id, base.current.revision, name);
       await onRefresh();
     } catch (e) {
       setError((e as Error).message);
@@ -115,6 +248,12 @@ export function useReviewViewModel(
     dirty,
     busy,
     error,
+    conflict,
+    notice,
+    submitted,
+    questionErrors,
+    useLatest,
+    downloadDraft,
     source,
     player,
     editable,

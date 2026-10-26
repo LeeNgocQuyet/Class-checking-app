@@ -101,6 +101,8 @@ export function useCaptureViewModel({
     let release: (() => void) | undefined;
     let draft: RecordingDraft | undefined;
     try {
+      if (window.isSecureContext === false)
+        throw new Error(vi.ui.secureRequired);
       if (!navigator.mediaDevices?.getDisplayMedia)
         throw new Error(vi.capture.unsupportedBrowser);
       // Request the picker before any storage awaits, preserving user activation.

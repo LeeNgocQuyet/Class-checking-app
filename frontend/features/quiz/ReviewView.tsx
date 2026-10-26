@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { vi } from "@/content/vi";
 import {
   Check,
@@ -8,13 +9,17 @@ import {
   Plus,
   Trash2,
   Quote,
-  ArrowLeft,
   ExternalLink,
 } from "lucide-react";
 import { labels, time } from "@/lib/presentation";
 import type { Question } from "@/models/types";
 import type { ReviewViewModel } from "./useReviewViewModel";
 export function ReviewView({ vm }: { vm: ReviewViewModel }) {
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const step =
+    { DRAFT: 0, UNDER_REVIEW: 1, APPROVED: 2, PUBLISHED: 3, CLOSED: 3 }[
+      vm.quiz.status
+    ] ?? 0;
   const {
     quiz,
     lecture,
@@ -34,14 +39,10 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
     updateOption,
     toggleSource,
     selectSource,
-    back,
     action,
   } = vm;
   return (
     <>
-      <button className="text-link" onClick={back}>
-        <ArrowLeft size={16} /> {vi.review.backToLectures}
-      </button>
       <div className="page-heading">
         <div>
           <div className="eyebrow">{vi.review.eyebrow}</div>
@@ -57,6 +58,18 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
         </span>
       </div>
       {quiz.demo && <div className="notice">{vi.review.demoNotice}</div>}
+      <ol className="workflow-progress" aria-label={vi.home.review}>
+        {vi.ui.progress.map((label, index) => (
+          <li
+            key={label}
+            className={index <= step ? "complete" : ""}
+            aria-current={index === step ? "step" : undefined}
+          >
+            <span>{index + 1}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
       <div className="review-toolbar">
         <span>
           <CheckCheck size={18} /> {vi.review.teacherDecision}
@@ -70,7 +83,7 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
           {quiz.status === "DRAFT" && (
             <button
               className="primary"
-              disabled={dirty || busy}
+              disabled={dirty || busy || vm.conflict}
               onClick={() => action("review")}
             >
               {vi.review.startReview}
@@ -83,7 +96,7 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
               </button>
               <button
                 className="primary"
-                disabled={dirty || busy}
+                disabled={dirty || busy || vm.conflict}
                 onClick={() => action("approve")}
               >
                 <Check size={16} /> {vi.review.approve}
@@ -93,15 +106,20 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
           {quiz.status === "APPROVED" && (
             <button
               className="primary"
-              disabled={dirty || busy || quiz.sync_status === "SYNCING"}
+              disabled={
+                dirty || busy || vm.conflict || quiz.sync_status === "SYNCING"
+              }
               onClick={() => action("publish")}
             >
-              <Send size={16} /> {busy || quiz.sync_status === "SYNCING" ? vi.review.sending : vi.review.publish}
+              <Send size={16} />{" "}
+              {busy || quiz.sync_status === "SYNCING"
+                ? vi.review.sending
+                : vi.review.publish}
             </button>
           )}
           {quiz.status === "PUBLISHED" && (
             <>
-              <a className="button" href="/portal" target="_blank">
+              <a className="button" href="/?view=published">
                 {vi.review.portal} <ExternalLink size={15} />
               </a>
               <button disabled={busy} onClick={() => action("close")}>
@@ -112,22 +130,97 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
         </div>
       </div>
       {dirty && <div className="notice">{vi.review.unsavedChanges}</div>}
+      {vm.notice && (
+        <div className="success-message" role="status">
+          {vm.notice}
+        </div>
+      )}
+      {vm.conflict && (
+        <div className="notice" role="alert">
+          <p>{vi.ui.conflict}</p>
+          <div className="button-row">
+            <button onClick={vm.downloadDraft}>{vi.ui.downloadDraft}</button>
+            <button onClick={vm.useLatest}>{vi.ui.useLatest}</button>
+          </div>
+        </div>
+      )}
+      {quiz.status === "APPROVED" && (
+        <p className="publish-hint">{vi.ui.publishHint}</p>
+      )}
+      {(quiz.status === "PUBLISHED" || quiz.status === "CLOSED") && (
+        <p className="publish-hint">{vi.ui.closeHint}</p>
+      )}
       {quiz.sync_status === "SYNCING" && (
-        <div className="notice" role="status">{vi.processingError.publishing}</div>
+        <div className="notice" role="status">
+          {vi.processingError.publishing}
+        </div>
       )}
       {(error || quiz.error) && (
         <div className="error" role="alert">
           {error || quiz.error}
         </div>
       )}
+      <div className="question-navigation" aria-label={vi.ui.questionNav}>
+        <div className="button-row">
+          {questions.map((_, index) => (
+            <a
+              className="question-jump"
+              href={`#question-${index}`}
+              key={index}
+              onClick={() =>
+                setCollapsed((previous) => {
+                  const next = new Set(previous);
+                  next.delete(index);
+                  return next;
+                })
+              }
+            >
+              {index + 1}
+            </a>
+          ))}
+        </div>
+        <div className="button-row">
+          <button onClick={() => setCollapsed(new Set())}>
+            {vi.ui.expandAll}
+          </button>
+          <button
+            onClick={() =>
+              setCollapsed(new Set(questions.map((_, index) => index)))
+            }
+          >
+            {vi.ui.collapseAll}
+          </button>
+        </div>
+      </div>
       <div className="review-grid">
         <div className="question-list">
           {questions.map((q, index) => (
-            <article className="question-card" key={index}>
+            <article
+              className={`question-card ${vm.submitted && Object.values(vm.questionErrors[index]).some(Boolean) ? "invalid-card" : ""}`}
+              id={`question-${index}`}
+              key={index}
+            >
               <div className="question-head">
-                <span className="eyebrow">
+                <button
+                  className="question-toggle"
+                  aria-expanded={
+                    !collapsed.has(index) ||
+                    (vm.submitted &&
+                      Object.values(vm.questionErrors[index]).some(Boolean))
+                  }
+                  aria-controls={`question-body-${index}`}
+                  onClick={() =>
+                    setCollapsed((previous) => {
+                      const next = new Set(previous);
+                      if (next.has(index)) next.delete(index);
+                      else next.add(index);
+                      return next;
+                    })
+                  }
+                >
                   {vi.review.questionLabel(index + 1)}
-                </span>
+                  <span>{collapsed.has(index) ? "+" : "−"}</span>
+                </button>
                 <div className="button-row">
                   <select
                     aria-label={vi.review.difficultyLabel(index + 1)}
@@ -155,83 +248,163 @@ export function ReviewView({ vm }: { vm: ReviewViewModel }) {
                   )}
                 </div>
               </div>
-              <textarea
-                className="question-title"
-                aria-label={vi.review.questionTextLabel(index + 1)}
-                value={q.text}
-                disabled={!editable || busy}
-                onChange={(e) => update(index, { text: e.target.value })}
-              />
-              <div className="options">
-                {q.options.map((option, i) => (
-                  <label
-                    className={`option ${q.correct_index === i ? "correct" : ""}`}
-                    key={i}
-                  >
-                    <input
-                      type="radio"
-                      name={`correct-${index}`}
-                      aria-label={vi.review.correctAnswerLabel(
-                        String.fromCharCode(65 + i),
-                        index + 1,
-                      )}
-                      checked={q.correct_index === i}
-                      disabled={!editable || busy}
-                      onChange={() => update(index, { correct_index: i })}
-                    />
-                    <span>{String.fromCharCode(65 + i)}</span>
-                    <input
-                      aria-label={vi.review.optionLabel(
-                        String.fromCharCode(65 + i),
-                        index + 1,
-                      )}
-                      value={option}
-                      disabled={!editable || busy}
-                      onChange={(e) => updateOption(index, i, e.target.value)}
-                    />
-                    {q.correct_index === i && <Check size={16} />}
-                  </label>
-                ))}
-              </div>
-              <label className="field explanation">
-                {vi.review.explanation}
+              {collapsed.has(index) && (
+                <p className="collapsed-question">
+                  {q.text || vi.review.newQuestion}
+                </p>
+              )}
+              <div
+                id={`question-body-${index}`}
+                hidden={
+                  collapsed.has(index) &&
+                  !(
+                    vm.submitted &&
+                    Object.values(vm.questionErrors[index]).some(Boolean)
+                  )
+                }
+              >
                 <textarea
-                  value={q.explanation}
-                  disabled={!editable || busy}
-                  onChange={(e) =>
-                    update(index, { explanation: e.target.value })
+                  className="question-title"
+                  aria-label={vi.review.questionTextLabel(index + 1)}
+                  value={q.text}
+                  maxLength={2000}
+                  aria-invalid={vm.submitted && !!vm.questionErrors[index].text}
+                  aria-describedby={
+                    vm.submitted && vm.questionErrors[index].text
+                      ? `question-text-error-${index}`
+                      : undefined
                   }
+                  disabled={!editable || busy}
+                  onChange={(e) => update(index, { text: e.target.value })}
                 />
-              </label>
-              <div className="sources">
-                <Quote size={14} />
-                <span>{vi.review.sources}</span>
-                {q.source_ids.map((id) => {
-                  const s = lecture.segments.find((s) => s.id === id);
-                  return (
-                    <button key={id} onClick={() => selectSource(id, true)}>
-                      {s ? `${time(s.start)} – ${time(s.end)}` : id}
-                    </button>
-                  );
-                })}
-              </div>
-              {editable && (
-                <details className="source-picker">
-                  <summary>{vi.review.changeSources}</summary>
-                  {lecture.segments.map((s) => (
-                    <label key={s.id}>
+                {vm.submitted && vm.questionErrors[index].text && (
+                  <p
+                    className="field-error"
+                    id={`question-text-error-${index}`}
+                  >
+                    {vm.questionErrors[index].text}
+                  </p>
+                )}
+                <div className="options">
+                  {q.options.map((option, i) => (
+                    <label
+                      className={`option ${q.correct_index === i ? "correct" : ""}`}
+                      key={i}
+                    >
                       <input
-                        type="checkbox"
-                        checked={q.source_ids.includes(s.id)}
-                        onChange={(e) =>
-                          toggleSource(index, s.id, e.target.checked)
+                        type="radio"
+                        name={`correct-${index}`}
+                        aria-label={vi.review.correctAnswerLabel(
+                          String.fromCharCode(65 + i),
+                          index + 1,
+                        )}
+                        checked={q.correct_index === i}
+                        aria-invalid={
+                          vm.submitted && !!vm.questionErrors[index].answer
                         }
+                        aria-describedby={
+                          vm.submitted && vm.questionErrors[index].answer
+                            ? `answer-error-${index}`
+                            : undefined
+                        }
+                        disabled={!editable || busy}
+                        onChange={() => update(index, { correct_index: i })}
                       />
-                      {time(s.start)} · {s.text}
+                      <span>{String.fromCharCode(65 + i)}</span>
+                      <input
+                        aria-label={vi.review.optionLabel(
+                          String.fromCharCode(65 + i),
+                          index + 1,
+                        )}
+                        value={option}
+                        aria-invalid={
+                          vm.submitted && !!vm.questionErrors[index].options
+                        }
+                        aria-describedby={
+                          vm.submitted && vm.questionErrors[index].options
+                            ? `options-error-${index}`
+                            : undefined
+                        }
+                        disabled={!editable || busy}
+                        onChange={(e) => updateOption(index, i, e.target.value)}
+                      />
+                      {q.correct_index === i && <Check size={16} />}
                     </label>
                   ))}
-                </details>
-              )}
+                </div>
+                {vm.submitted && vm.questionErrors[index].options && (
+                  <p className="field-error" id={`options-error-${index}`}>
+                    {vm.questionErrors[index].options}
+                  </p>
+                )}
+                {vm.submitted && vm.questionErrors[index].answer && (
+                  <p className="field-error" id={`answer-error-${index}`}>
+                    {vm.questionErrors[index].answer}
+                  </p>
+                )}
+                <label className="field explanation">
+                  {vi.review.explanation}
+                  <textarea
+                    value={q.explanation}
+                    maxLength={4000}
+                    aria-invalid={
+                      vm.submitted && !!vm.questionErrors[index].explanation
+                    }
+                    aria-describedby={
+                      vm.submitted && vm.questionErrors[index].explanation
+                        ? `explanation-error-${index}`
+                        : undefined
+                    }
+                    disabled={!editable || busy}
+                    onChange={(e) =>
+                      update(index, { explanation: e.target.value })
+                    }
+                  />
+                </label>
+                {vm.submitted && vm.questionErrors[index].explanation && (
+                  <p className="field-error" id={`explanation-error-${index}`}>
+                    {vm.questionErrors[index].explanation}
+                  </p>
+                )}
+                <div className="sources">
+                  <Quote size={14} />
+                  <span>{vi.review.sources}</span>
+                  {q.source_ids.map((id) => {
+                    const s = lecture.segments.find((s) => s.id === id);
+                    return (
+                      <button key={id} onClick={() => selectSource(id, true)}>
+                        {s ? `${time(s.start)} – ${time(s.end)}` : id}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!q.source_ids.length && (
+                  <p className="field-error">{vi.ui.newSourceHint}</p>
+                )}
+                {vm.submitted && vm.questionErrors[index].sources && (
+                  <p className="field-error">
+                    {vm.questionErrors[index].sources}
+                  </p>
+                )}
+                {editable && (
+                  <details className="source-picker">
+                    <summary>{vi.review.changeSources}</summary>
+                    {lecture.segments.map((s) => (
+                      <label key={s.id}>
+                        <input
+                          type="checkbox"
+                          disabled={busy}
+                          checked={q.source_ids.includes(s.id)}
+                          onChange={(e) =>
+                            toggleSource(index, s.id, e.target.checked)
+                          }
+                        />
+                        {time(s.start)} · {s.text}
+                      </label>
+                    ))}
+                  </details>
+                )}
+              </div>
             </article>
           ))}
           {editable && (

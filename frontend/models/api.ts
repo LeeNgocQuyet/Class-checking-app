@@ -10,6 +10,7 @@ export type UploadInput = {
   course: string;
   source: UploadSource;
   onProgress?: (message: string) => void;
+  onTransfer?: (done: number, total: number) => void;
   signal?: AbortSignal;
 };
 
