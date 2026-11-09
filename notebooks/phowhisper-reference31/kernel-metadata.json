@@ -1,0 +1,17 @@
+{
+  "id": "quyetlengoc/kltn-stt-reference31-20261105",
+  "title": "KLTN STT Reference31 20261105",
+  "code_file": "phowhisper-reference31.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "quyetlengoc/kltn-phowhisper-demo-input"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": []
+}

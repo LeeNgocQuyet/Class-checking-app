@@ -34,8 +34,8 @@ class MediaProcessor:
             finally:
                 temporary.unlink(missing_ok=True)
 
-    def chunks(self, source: Path) -> list[Path]:
-        folder = source.parent / 'chunks' / file_digest(source)
+    def chunks(self, source: Path, *, output_dir: Path | None = None) -> list[Path]:
+        folder = output_dir if output_dir is not None else source.parent / 'chunks' / file_digest(source)
         folder.mkdir(parents=True, exist_ok=True)
         result = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-i', str(source),
             '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',

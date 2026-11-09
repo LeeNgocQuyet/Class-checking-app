@@ -1,0 +1,5 @@
+# Optional document-processing dependencies, independent of STT model packages.
+-r requirements.txt
+pypdfium2==5.14.0
+trafilatura==2.3.1
+Pillow>=11,<13

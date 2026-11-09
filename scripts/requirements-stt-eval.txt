@@ -1,0 +1,2 @@
+# Evaluation only; inference remains on Kaggle.
+jiwer==4.0.0

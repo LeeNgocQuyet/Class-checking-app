@@ -1,10 +1,78 @@
 # Hiện trạng LectureFlow
 
-Cập nhật: 19/10/2026. Đọc tài liệu này trước khi lập kế hoạch hoặc tiếp tục phiên.
+Cập nhật: 27/10/2026. Đọc tài liệu này trước khi lập kế hoạch hoặc tiếp tục phiên.
 Đây là hiện trạng có ghi nguồn xác nhận, không phải chứng nhận nghiệm thu Azure.
 Hướng dẫn vận hành: [AZURE_RUNBOOK.md](AZURE_RUNBOOK.md).
 
-## Đối chiếu VM ngày 27/10/2026
+## Sau cập nhật VM ngày 27/10/2026
+
+### Điểm dừng để trao đổi giảng viên
+
+Người dùng yêu cầu lưu tiến độ, chưa tiếp tục tạo Blob Storage. Ghi chú chi tiết
+về vận hành, giá đề xuất, luồng đăng nhập, vòng đời dữ liệu và các câu hỏi cần
+chốt: [OPERATIONS_AND_DATA_REVIEW.md](OPERATIONS_AND_DATA_REVIEW.md).
+
+- Health HTTPS đã trả `ok=true`, `worker_online=true`; có key cấu hình không
+  chứng minh đã gọi AI thật. Cả bốn dịch vụ active/enabled; Caddy đã có
+  Restart=on-failure/5s, ba dịch vụ ứng dụng Restart=always/5s.
+- Journald active; đã hướng dẫn persistent/300M/14 ngày, chưa kiểm tra cấu hình
+  hợp nhất. Đã yêu cầu chạy lại flush vì dòng dán lệnh có thể bị dính.
+- Backup thủ công mới được giải nén riêng và SQLite integrity_check trả ok.
+  Chưa diễn tập phục hồi toàn ứng dụng, chưa có timer backup hoặc bản ngoài VM.
+- Đề xuất Blob Storage GPv2 Hot LRS Central India, private, Managed Identity,
+  backup 03:00 giờ Việt Nam/giữ 14 bản: chưa được duyệt tạo tài nguyên. Không
+  nhầm đề xuất này với việc di chuyển media live sang Blob.
+- Người dùng đã sửa env theo hướng dẫn HTTPS và restart; chưa nhận xác nhận
+  riêng đăng nhập trên hostname HTTPS/cookie Secure. Đăng nhập admin trước đó
+  đã được xác nhận. Các ghi nhận "chưa" bên dưới được đọc theo từng mốc lịch sử.
+
+### HTTPS (đối chiếu sau cập nhật)
+
+- Người dùng cấu hình DNS `lectureflow.centralindia.cloudapp.azure.com`; đầu ra
+  `getent ahostsv4` trỏ tới `20.219.26.111`. Public IP là bằng chứng tại thời điểm
+  đối chiếu, không phải giá trị cố định để dùng trong các lần triển khai sau.
+- Caddy `2.6.2` dùng hostname trên, giữ nguyên prefix `/api/*` khi proxy tới
+  `127.0.0.1:8000`; các đường dẫn còn lại proxy tới `127.0.0.1:3000`.
+- Validate hợp lệ, reload thành công; socket TCP 80/443 đang lắng nghe, UFW
+  `inactive`. Log xác nhận cấp chứng chỉ thành công qua HTTP-01 sau khi TLS-ALPN-01
+  timeout. Curl HTTPS với resolve về loopback trả HTTP/2 200, không bỏ qua TLS.
+- Sau bước kiểm tra/mở cổng Azure, người dùng xác nhận truy cập HTTPS từ ngoài
+  thành công. Chưa có ảnh hoặc bản xuất NSG để đối chiếu rule thực tế.
+- Chưa xác nhận `SESSION_COOKIE_SECURE=true`, origin HTTPS trong cấu hình API
+  hoặc đăng nhập trên hostname HTTPS. Chưa nghiệm thu tự gia hạn chứng chỉ.
+- Log retention, monitoring, backup định kỳ/ngoài VM, restore và rollback vẫn
+  chưa thiết lập/nghiệm thu trong hội thoại.
+
+Nguồn: kết quả terminal và xác nhận do người dùng gửi trong hội thoại; agent
+không có phiên SSH trực tiếp. Các mục ngày 19/10 và phần trước cập nhật bên dưới
+là lịch sử, không thay thế các bằng chứng mới này.
+
+- GitHub API xác nhận PR #10 đã merge vào main tại `8c7fa8c`.
+- Đầu ra SSH xác nhận checkout VM ở `main`, HEAD `8c7fa8c`; cài requirements
+  backend và `npm ci` hoàn tất; `npm run build`/TypeScript thành công trên VM,
+  có các route `/`, `/login`, `/portal`.
+- ExecStart API: `backend/.venv/bin/python -m uvicorn app.main:app --host
+  127.0.0.1 --port 8000`; worker: cùng Python, `-m app.worker`; frontend:
+  `/usr/bin/npm run start`. Đây là đường dẫn tương đối theo repo đã xác nhận.
+- Người dùng đã dừng ba dịch vụ ứng dụng rồi tạo archive bằng tar từ
+  `backend/data` và `backend/.env`, lưu dưới `~/lectureflow-backups/<timestamp>/`.
+  Danh sách archive đọc được gồm `data/lectureflow.sqlite` và `.env`; chưa kiểm
+  chứng restore, integrity SQLite hoặc có bản sao ngoài VM. Không coi đây là
+  backup tự động. Dữ liệu trước cập nhật 56 KiB, ổ đĩa còn khoảng 57 GiB tại lần đo.
+- Người dùng xác nhận tạo admin, mở website và đăng nhập admin thành công.
+  Chưa nhận đầu ra health hoặc trạng thái cả bốn dịch vụ sau khi khởi động lại;
+  việc đăng nhập không thay thế xác nhận worker hoạt động.
+- `npm ci` báo 7 lỗ hổng (2 moderate, 4 high, 1 critical). Chưa có chi tiết
+  `npm audit`; chưa phân loại ảnh hưởng hoặc thay dependency trong đợt cập nhật.
+- Đã thiết lập deploy key SSH cho repo và pull thành công theo người dùng;
+  remote `origin` trên VM chưa được xác nhận đổi từ HTTPS sang SSH.
+- Chưa xác nhận domain/HTTPS, log retention, monitoring/alerts, lịch backup,
+  restore hoặc rollback. Tình trạng thu hồi/thay key AI từng lộ chưa xác nhận;
+  không lưu giá trị key trong tài liệu.
+- Người dùng tạm hoãn nghiệm thu AI/upload/capture; ưu tiên tiếp theo là vận hành
+  một VM: domain/HTTPS, cấu hình, log, giám sát, backup/restore và update/rollback.
+
+## Đối chiếu VM trước cập nhật ngày 27/10/2026
 
 Nguồn: đầu ra terminal SSH do người dùng gửi ngày 27/10/2026, không phải phiên SSH
 trực tiếp của agent.

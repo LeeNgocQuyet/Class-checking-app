@@ -1,0 +1,17 @@
+{
+  "id": "quyetlengoc/kltn-stt-phowhisper-demo-20261106",
+  "title": "KLTN STT PhoWhisper Demo 20261106",
+  "code_file": "phowhisper-demo.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "quyetlengoc/kltn-phowhisper-demo-input"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": []
+}

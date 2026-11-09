@@ -6,6 +6,8 @@ __pycache__/
 .pytest-tmp/
 pytest-cache-files-*/
 backend/data/
+/data/
+/artifacts/
 node_modules/
 .next/
 *.tsbuildinfo
