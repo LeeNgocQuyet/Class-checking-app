@@ -6,6 +6,7 @@ import subprocess
 from threading import RLock
 import xml.etree.ElementTree as ET
 
+from ...checkpoints import file_digest
 from ..domain import ExtractedUnit, ParsedDocument, PreprocessingError
 
 
@@ -107,24 +108,43 @@ class HtmlReader:
 
 
 class TesseractOcr:
-    def __init__(self, executable: str | None = None, languages: str = 'vie+eng'):
+    def __init__(self, executable: str | None = None, languages: str = 'vie+eng',
+                 data_dir: Path | None = None):
         self.executable = executable or shutil.which('tesseract')
         if not self.executable:
             raise PreprocessingError('OCR_UNAVAILABLE', 'Thiếu Tesseract để OCR trang PDF.')
+        self.executable = str(Path(shutil.which(self.executable) or self.executable).resolve())
         if not re.fullmatch(r'[a-z0-9_]+(?:\+[a-z0-9_]+)*', languages):
             raise ValueError('Invalid OCR language codes')
         self.languages = languages
+        self.data_dir = data_dir.resolve() if data_dir else None
         result = self._run(['--list-langs'])
         available = set(result.stdout.splitlines())
         if not set(languages.split('+')).issubset(available):
             raise PreprocessingError('OCR_LANGUAGE_MISSING', 'Thiếu gói ngôn ngữ Tesseract đã chọn.')
+        if self.data_dir is None:
+            location = re.search(r'"([^"]+)"', result.stdout)
+            if location is None:
+                raise PreprocessingError('OCR_DATA_UNVERIFIED',
+                                         'Chưa xác định được checkpoint OCR. Cấu hình --tessdata-dir.')
+            self.data_dir = Path(location.group(1)).resolve()
+        try:
+            traineddata = {language: file_digest(self.data_dir / f'{language}.traineddata')
+                           for language in languages.split('+')}
+        except OSError as exc:
+            raise PreprocessingError('OCR_DATA_UNVERIFIED',
+                                     'Không đọc được checkpoint OCR trong thư mục tessdata đã chọn.') from exc
         info = self._run(['--version']).stdout.splitlines()
         self.identity = {'engine': 'tesseract', 'version': info[0] if info else 'unknown',
-                         'languages': languages, 'psm': 3, 'dpi': 200}
+                         'languages': languages, 'traineddata_sha256': traineddata,
+                         'psm': 3, 'dpi': 200}
 
     def _run(self, arguments: list[str]):
         try:
-            result = subprocess.run([self.executable, *arguments], capture_output=True,
+            command = [self.executable]
+            if self.data_dir is not None:
+                command.extend(['--tessdata-dir', str(self.data_dir)])
+            result = subprocess.run([*command, *arguments], capture_output=True,
                                     text=True, encoding='utf-8', errors='replace', timeout=120,
                                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, subprocess.TimeoutExpired) as exc:

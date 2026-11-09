@@ -9,6 +9,9 @@ from ..checkpoints import file_digest, fingerprint
 from .domain import PreprocessingError
 
 
+OUTPUT_KINDS = {'documents', 'media', 'terminology'}
+
+
 def write_json(path: Path, value) -> None:
     temporary = path.with_name(f'.{uuid4().hex}.pending')
     try:
@@ -29,6 +32,18 @@ def copy_input(source: Path, workspace: Path, expected_digest: str) -> Path:
     return snapshot
 
 
+def publish_directory(source: Path, target: Path) -> None:
+    for attempt in range(4):
+        try:
+            source.rename(target)
+            return
+        except PermissionError:
+            # Windows scanners can briefly hold a just-written directory.
+            if target.exists() or attempt == 3:
+                raise
+            time.sleep(0.1 * (attempt + 1))
+
+
 class ResultStore:
     """Publish complete, immutable outputs after processing in a private workspace."""
 
@@ -40,7 +55,8 @@ class ResultStore:
     def _load(self, folder: Path, key: str, identity: dict) -> dict:
         try:
             manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
-            if manifest['request_key'] != key or manifest['identity'] != identity:
+            if (manifest['request_key'] != key or manifest['identity'] != identity
+                    or fingerprint(identity) != key):
                 raise ValueError('Identity mismatch')
             if manifest['state'] != 'complete' or 'result.json' not in manifest['files']:
                 raise ValueError('Incomplete output')
@@ -55,6 +71,18 @@ class ResultStore:
             raise PreprocessingError('CACHE_INVALID',
                                      'Kết quả lưu bị thiếu hoặc sai hash. Kiểm tra folder kết quả hoặc chọn output mới.') from exc
 
+    def read(self, kind: str, key: str) -> tuple[Path, dict]:
+        if (kind not in OUTPUT_KINDS or not isinstance(key, str)
+                or len(key) != 64 or any(c not in '0123456789abcdef' for c in key)):
+            raise PreprocessingError('CACHE_INVALID', 'Mã kết quả tiền xử lý không hợp lệ.')
+        folder = self.root / kind / key
+        try:
+            manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+            identity = manifest['identity']
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise PreprocessingError('CACHE_INVALID', 'Không đọc được manifest kết quả tiền xử lý.') from exc
+        return folder, self._load(folder, key, identity)
+
     def _discard_own_workspace(self, workspace: Path) -> None:
         resolved = workspace.resolve()
         if resolved.parent != self.pending.resolve() or workspace.is_symlink():
@@ -63,7 +91,7 @@ class ResultStore:
 
     def execute(self, kind: str, identity: dict, build) -> dict:
         started = time.perf_counter()
-        if kind not in {'documents', 'media'}:
+        if kind not in OUTPUT_KINDS:
             raise ValueError('Unknown preprocessing output kind')
         key = fingerprint(identity)
         folder = self.root / kind / key
@@ -83,15 +111,7 @@ class ResultStore:
             write_json(workspace / 'manifest.json', {'state': 'complete', 'request_key': key,
                                                     'identity': identity, 'files': files})
             try:
-                for attempt in range(4):
-                    try:
-                        workspace.rename(folder)
-                        break
-                    except PermissionError:
-                        # Windows scanners can briefly hold a just-written directory.
-                        if folder.exists() or attempt == 3:
-                            raise
-                        time.sleep(0.1 * (attempt + 1))
+                publish_directory(workspace, folder)
             except OSError:
                 # Another process may have published this same input/configuration.
                 if not folder.exists():

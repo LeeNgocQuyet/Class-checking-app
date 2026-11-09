@@ -1,6 +1,8 @@
 from dataclasses import asdict
+from collections import Counter
 import json
 from pathlib import Path
+import re
 import unicodedata
 import wave
 
@@ -52,6 +54,23 @@ def write_jsonl(path: Path, records: list[dict]) -> None:
             stream.write(json.dumps(record, ensure_ascii=False, allow_nan=False) + '\n')
 
 
+def build_text_chunks(units: list[dict], maximum_characters: int) -> list[dict]:
+    chunks = []
+    first_occurrence = {}
+    for unit in units:
+        for start, end, content in text_chunks(unit['text'], maximum_characters):
+            chunk_id = fingerprint({'unit_id': unit['id'], 'start': start, 'end': end})
+            content_hash = fingerprint({'text': normalize_text(content)})
+            chunks.append({'id': chunk_id, 'unit_id': unit['id'], 'source_id': unit['source_id'],
+                           'page': unit['page'], 'section_path': unit['section_path'],
+                           'kind': unit['kind'], 'start_char': start, 'end_char': end,
+                           'text': content, 'content_hash': content_hash,
+                           'duplicate_of': first_occurrence.get(content_hash),
+                           'eligible_for_terminology': unit['eligible_for_terminology']})
+            first_occurrence.setdefault(content_hash, chunk_id)
+    return chunks
+
+
 class PreprocessingService:
     def __init__(self, store: ResultStore, readers: dict[str, DocumentReader],
                  media: MediaChunker | None = None, ocr: PageOcr | None = None,
@@ -78,7 +97,7 @@ class PreprocessingService:
             source_info.update({key: web_metadata[key] for key in ('url', 'final_url')})
         source_id = fingerprint(source_info)
         reader = self.readers[suffix]
-        identity = {'processing_version': 2, 'source': source_info, 'reader': reader.identity,
+        identity = {'processing_version': 4, 'source': source_info, 'reader': reader.identity,
                     'ocr': self.ocr.identity if self.ocr else None,
                     'minimum_characters': self.minimum_characters,
                     'maximum_chunk_characters': self.maximum_chunk_characters}
@@ -89,8 +108,6 @@ class PreprocessingService:
             if not parsed.units:
                 raise PreprocessingError('EMPTY_DOCUMENT', 'Tài liệu không có trang/đoạn có thể xử lý.')
             units = []
-            chunks = []
-            first_occurrence = {}
             for index, extracted in enumerate(parsed.units):
                 raw = extracted.raw_text
                 minimum = self.minimum_characters if suffix == '.pdf' else 1
@@ -98,6 +115,8 @@ class PreprocessingService:
                 issues = list(native_issues)
                 method = reader.identity['parser']
                 ocr_text = None
+                ocr_issues = None
+                ocr_content_changes = []
                 ocr_error = None
                 if suffix == '.pdf' and native_issues:
                     if self.ocr is None:
@@ -108,9 +127,15 @@ class PreprocessingService:
                             reader.render_page(snapshot, extracted.page, image)
                             ocr_text = self.ocr.extract(image)
                             ocr_issues = quality_issues(ocr_text, self.minimum_characters)
-                            if ocr_text.strip() and len(ocr_issues) < len(native_issues):
+                            native_numbers = Counter(re.findall(r'\d+', extracted.raw_text))
+                            ocr_numbers = Counter(re.findall(r'\d+', ocr_text))
+                            if native_numbers - ocr_numbers:
+                                ocr_content_changes.append('numeric_content_changed')
+                            if (ocr_text.strip() and not ocr_content_changes
+                                    and len(ocr_issues) < len(native_issues)):
                                 raw, issues = ocr_text, ocr_issues
                                 method = self.ocr.identity['engine']
+                                issues = [*issues, 'ocr_requires_review']
                         except PreprocessingError as exc:
                             issues.append('ocr_failed')
                             ocr_error = exc.code
@@ -120,18 +145,11 @@ class PreprocessingService:
                         'native_text': extracted.raw_text, 'ocr_text': ocr_text,
                         'raw_text': raw, 'text': text, 'method': method,
                         'native_quality_issues': native_issues, 'quality_issues': issues,
+                        'ocr_quality_issues': ocr_issues,
+                        'ocr_content_changes': ocr_content_changes,
                         'ocr_error': ocr_error, 'eligible_for_terminology': not issues}
                 units.append(unit)
-                for start, end, content in text_chunks(text, self.maximum_chunk_characters):
-                    chunk_id = fingerprint({'unit_id': unit_id, 'start': start, 'end': end})
-                    content_hash = fingerprint({'text': normalize_text(content)})
-                    chunks.append({'id': chunk_id, 'unit_id': unit_id, 'source_id': source_id,
-                                   'page': extracted.page, 'section_path': extracted.section_path,
-                                   'kind': extracted.kind, 'start_char': start, 'end_char': end,
-                                   'text': content, 'content_hash': content_hash,
-                                   'duplicate_of': first_occurrence.get(content_hash),
-                                   'eligible_for_terminology': not issues})
-                    first_occurrence.setdefault(content_hash, chunk_id)
+            chunks = build_text_chunks(units, self.maximum_chunk_characters)
             write_jsonl(workspace / 'units.jsonl', units)
             write_jsonl(workspace / 'chunks.jsonl', chunks)
             review = [u['id'] for u in units if u['quality_issues']]

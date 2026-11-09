@@ -19,6 +19,11 @@ workflow qua service. Adapter xử lý nguồn độc lập với model STT và 
 - Khi có Tesseract và các gói ngôn ngữ đã chọn, trang PDF có cảnh báo được OCR.
   Cả text native và OCR đều được giữ. Thiếu engine, OCR lỗi hoặc text còn có
   cảnh báo được ghi vào từng unit và trạng thái `needs_review`.
+- Có thể cấu hình đường dẫn engine và tessdata. Hash các checkpoint ngôn ngữ
+  được đưa vào identity để thay checkpoint tạo cache riêng.
+- OCR được ưu tiên khi giảm số cờ chất lượng và giữ đủ số lần xuất hiện các
+  token số native. Khác biệt số được ghi riêng để đối chiếu. Text OCR được chọn
+  mang cờ `ocr_requires_review`, chờ kiểm duyệt trước terminology extraction.
 - Chunks giữ trang/đề mục, unit ID và offset trên text đã chuẩn hóa. Hash nội
   dung và các nhóm trùng hoàn toàn hỗ trợ kiểm tra trùng lặp trước TF-IDF.
   Mỗi occurrence vẫn có nguồn riêng. Trùng gần nghĩa cần được khảo sát thêm.
@@ -40,6 +45,12 @@ Kiểm tra bằng `tesseract --list-langs`. `--ocr-language` chọn ngôn ngữ;
 `--no-ocr` tắt bước OCR. Khi thiếu Tesseract, workflow tiếp tục phần trích
 text và gắn cờ các trang cần OCR. Ngôn ngữ đã chọn thiếu trên engine hiện có
 sẽ tạo lỗi setup rõ ràng.
+
+`--tesseract` nhận đường dẫn executable riêng và `--tessdata-dir` nhận thư mục
+chứa các file `.traineddata`. Các đường dẫn này hữu ích cho môi trường local
+riêng. Engine sẽ đọc đúng thư mục checkpoint đã chọn và lưu hash từng model.
+Khi dùng đường dẫn mặc định từ engine, adapter lấy vị trí từ `--list-langs`
+và kiểm tra các file checkpoint trước khi chạy.
 
 ## Chạy bộ DSA hiện có
 
@@ -159,8 +170,80 @@ Bằng chứng máy đọc được nằm ở
 workflow tiền xử lý. Inference STT, WER/CER và kiểm tra ngữ nghĩa tài liệu
 thuộc đợt thực nghiệm kế tiếp.
 
+## Bổ sung OCR thực tế và bộ review
+
+Đã tạo môi trường Tesseract 5.5.3 từ conda-forge tại
+`artifacts/tools/ocr/`, qua Micromamba 2.10.0. Môi trường này là dependency
+local, nằm trong thư mục artifacts được Git ignore. Package đi kèm các model
+`tessdata_fast` 4.1.0. Bản khóa package đầy đủ nằm ở
+`artifacts/tools/ocr-explicit.txt`; metadata tải Micromamba nằm ở
+`artifacts/tools/micromamba/download.json`.
+
+Thiết lập tương ứng khi đã có Micromamba tại đường dẫn local hiện tại.
+
+```powershell
+.\artifacts\tools\micromamba\micromamba.exe --no-rc create -r C:/project/duan/artifacts/tools/mamba -p C:/project/duan/artifacts/tools/ocr -c conda-forge tesseract=5.5.3 --yes
+```
+
+Hướng dẫn tải Micromamba từ nguồn chính thức nằm trong tài liệu công cụ bên dưới.
+Các đường dẫn trong lệnh được chọn cho checkout Windows hiện tại. Trên môi
+trường khác, truyền executable và tessdata tương ứng bằng hai tham số CLI.
+
+Chạy lại DSA bằng engine này và các snapshot website đã tải.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\preprocess_data.py data\algorithmsAndDatastructure --output artifacts\preprocessing\dsa --url https://algs4.cs.princeton.edu/21elementary/ --url https://algs4.cs.princeton.edu/32bst/ --offline --tesseract artifacts/tools/ocr/Library/bin/tesseract.exe --tessdata-dir artifacts/tools/ocr/share/tessdata
+```
+
+Thêm `--skip-media` để chỉ chạy tài liệu. Trên bộ DSA thật, OCR đã xử lý 21
+trang được gắn cờ, gồm 1 trang ở slide Elementary Sorts, 6 trang ở slide cây
+Lec05 và 14 trang ở slide Sorting tiếng Việt. Engine trả mã thành công ở mọi
+trang, có 1 trang text OCR rỗng được ghi rõ. Có 16 trang có token số native
+vắng trong OCR. Cờ này phục vụ đối chiếu ảnh, với cả khả năng native lấy chữ
+ở lớp không hiển thị hoặc OCR bỏ sót số.
+
+Sau các kiểm tra hiện có, 5 trang có OCR được ưu tiên làm ứng viên review,
+16 trang tiếp tục dùng text native. Toàn bộ 21 trang vẫn chờ review và các
+chunk mang cảnh báo có `eligible_for_terminology=false`. Đây là quyết định
+theo heuristic, cần người kiểm duyệt để đánh giá độ đúng của text và sơ đồ.
+
+Xuất bộ đối chiếu từ batch gần nhất sang một thư mục mới.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_documents.py artifacts\preprocessing\dsa --output artifacts\preprocessing\dsa-review-ocr-v1
+```
+
+- `review.html` có 21 ảnh trang nhúng sẵn, text native/OCR và text đang lưu.
+  Mở trực tiếp bằng Chrome để đối chiếu offline.
+- `review.csv` là mẫu nhãn, mặc định `decision=pending`. Có thể ghi
+  `keep_native`, `accept_ocr`, `edit_text`, `needs_visual_review`, kèm text sửa
+  và ghi chú. Các ô bắt đầu bằng ký tự công thức được thêm dấu nháy khi xuất
+  CSV. `review.json` giữ nguyên text đầy đủ để đối chiếu.
+- `review_basis`, request key, source ID và unit ID xác định phiên bản nguồn
+  của từng nhãn. Đã kiểm hash cache và ảnh trước khi đưa vào bộ review.
+- Công cụ yêu cầu thư mục output mới để bảo toàn nhãn đã nhập. Các quyết định
+  hiện được ghi riêng. Bước nhập và áp quyết định vào pipeline sẽ kiểm tra
+  mã nguồn/revision tương ứng khi được triển khai.
+
+Lượt offline sau cùng đạt 8/8 cache hit và 0 đầu vào lỗi. Bộ backend đạt 106
+test, gồm 30 test preprocessing, bộ nghiên cứu đạt 20 test. Bằng chứng nằm
+ở `artifacts/preprocessing/dsa/ocr-validation.json` cùng log
+`ocr-offline-validation.jsonl`. Hai model được dùng là `vie` và `eng`, hash
+checkpoint được ghi trong từng result và báo cáo kiểm chứng.
+
+Đã kiểm tra cấu trúc HTML, 21 ảnh PNG nhúng và xem trực quan 3 ảnh trang nguồn.
+Kiểm tra layout báo cáo trên trình duyệt thuộc bước kiểm tra tiếp theo.
+Các nhãn review hiện đều chờ người dùng xác nhận. Luồng PhoWhisper, điểm
+WER/CER và chất lượng ánh xạ hình/sơ đồ cần thí nghiệm riêng.
+
 ## Tài liệu công cụ
+
+Quy trình nhập quyết định review, chuẩn bị WAV và kiểm tra reference được mô
+tả trong [REVIEW_AND_STT_PILOT.md](REVIEW_AND_STT_PILOT.md). Trích xuất ứng
+viên TF-IDF/KeyBERT được mô tả trong [TERMINOLOGY_EXTRACTION.md](TERMINOLOGY_EXTRACTION.md).
 
 - [PDFium Python API](https://pypdfium2.readthedocs.io/en/stable/python_api.html)
 - [Trafilatura extraction](https://trafilatura.readthedocs.io/en/latest/corefunctions.html)
 - [Tesseract command line](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html)
+- [Micromamba installation](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html)
+- [Conda-forge Tesseract recipe](https://github.com/conda-forge/tesseract-feedstock/blob/main/recipe/recipe.yaml)

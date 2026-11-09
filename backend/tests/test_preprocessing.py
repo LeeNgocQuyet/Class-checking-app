@@ -1,6 +1,7 @@
 """Explicit fixtures test preparation, with no STT output substitution."""
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import csv
 import json
 from pathlib import Path
 import subprocess
@@ -12,11 +13,12 @@ import httpx
 import pytest
 
 from app.preprocessing.domain import ExtractedUnit, ParsedDocument, PreprocessingError
-from app.preprocessing.infrastructure.documents import HtmlReader, PdfiumReader
+from app.preprocessing.infrastructure.documents import HtmlReader, PdfiumReader, TesseractOcr
 from app.preprocessing.infrastructure.media import ExistingMediaChunker
 from app.preprocessing.infrastructure import web as web_module
 from app.preprocessing.services import PreprocessingService, normalize_text, text_chunks
-from app.preprocessing.storage import ResultStore
+from app.preprocessing.storage import ResultStore, write_json
+from app.preprocessing.review import export_document_review
 
 
 class FixtureReader:
@@ -97,7 +99,10 @@ def test_ocr_selected_with_native_evidence_retained(tmp_path):
     source, _, service = document_service(tmp_path, FixtureReader(''), ocr=FixtureOcr())
     unit = read_units(service.prepare_document(source))[0]
     assert unit['native_text'] == '' and unit['raw_text'] == unit['ocr_text']
-    assert unit['method'] == 'explicit-fixture-ocr' and unit['eligible_for_terminology']
+    assert unit['method'] == 'explicit-fixture-ocr'
+    assert unit['ocr_quality_issues'] == []
+    assert unit['quality_issues'] == ['ocr_requires_review']
+    assert not unit['eligible_for_terminology']
 
 
 def test_ocr_failure_is_reported_as_review(tmp_path):
@@ -112,6 +117,82 @@ def test_ocr_failure_is_reported_as_review(tmp_path):
     unit = read_units(outcome)[0]
     assert outcome['result']['status'] == 'needs_review'
     assert unit['ocr_error'] == 'OCR_LANGUAGE_MISSING' and 'ocr_failed' in unit['quality_issues']
+
+
+def test_ocr_losing_numeric_content_keeps_native_text(tmp_path):
+    class FixtureOcr:
+        identity = {'engine': 'explicit-fixture-ocr'}
+
+        def extract(self, image):
+            return 'Explicit fixture output with plenty of words but a missing number 12.'
+
+    native = 'Explicit source fixture with numbers 12 and 34. ' * 2 + '\ufffd'
+    source, _, service = document_service(tmp_path, FixtureReader(native), ocr=FixtureOcr())
+    unit = read_units(service.prepare_document(source))[0]
+    assert unit['raw_text'] == native and unit['method'] == 'explicit-test-fixture'
+    assert unit['ocr_quality_issues'] == []
+    assert unit['ocr_content_changes'] == ['numeric_content_changed']
+    assert not unit['eligible_for_terminology']
+
+
+def test_tesseract_checkpoint_hashes_invalidate_cache(tmp_path, monkeypatch):
+    models = tmp_path / 'models'
+    models.mkdir()
+    for language in ['vie', 'eng']:
+        (models / f'{language}.traineddata').write_bytes(b'explicit checkpoint fixture')
+
+    def run(ocr, arguments):
+        text = 'Explicit OCR fixture output containing sufficient words for a readable page.'
+        if arguments == ['--list-langs']:
+            text = 'vie\neng\n'
+        elif arguments == ['--version']:
+            text = 'tesseract explicit-test-fixture\n'
+        return subprocess.CompletedProcess([], 0, stdout=text)
+
+    monkeypatch.setattr(TesseractOcr, '_run', run)
+    ocr = TesseractOcr('explicit-fixture-engine', data_dir=models)
+    expected = hashlib.sha256(b'explicit checkpoint fixture').hexdigest()
+    assert ocr.identity['traineddata_sha256'] == {'vie': expected, 'eng': expected}
+    source, reader, service = document_service(tmp_path, FixtureReader(''), ocr=ocr)
+    first = service.prepare_document(source)
+    (models / 'vie.traineddata').write_bytes(b'explicit updated checkpoint fixture')
+    updated = TesseractOcr('explicit-fixture-engine', data_dir=models)
+    updated_service = PreprocessingService(service.store, {'.pdf': reader}, ocr=updated)
+    assert updated_service.prepare_document(source)['request_key'] != first['request_key']
+
+
+def test_tesseract_discovers_default_model_path(tmp_path, monkeypatch):
+    model = tmp_path / 'eng.traineddata'
+    model.write_bytes(b'explicit checkpoint fixture')
+
+    def run(ocr, arguments):
+        text = 'tesseract explicit-test-fixture\n'
+        if arguments == ['--list-langs']:
+            text = f'List of available languages in "{tmp_path}" (1):\neng\n'
+        return subprocess.CompletedProcess([], 0, stdout=text)
+
+    monkeypatch.setattr(TesseractOcr, '_run', run)
+    ocr = TesseractOcr('explicit-fixture-engine', languages='eng')
+    assert ocr.data_dir == tmp_path.resolve()
+    model.unlink()
+    with pytest.raises(PreprocessingError) as caught:
+        TesseractOcr('explicit-fixture-engine', languages='eng')
+    assert caught.value.code == 'OCR_DATA_UNVERIFIED'
+
+
+def test_tesseract_passes_explicit_model_path_to_process(tmp_path, monkeypatch):
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout='eng\n')
+
+    monkeypatch.setattr(subprocess, 'run', run)
+    ocr = object.__new__(TesseractOcr)
+    ocr.executable = 'explicit-fixture-engine'
+    ocr.data_dir = tmp_path
+    ocr._run(['--list-langs'])
+    assert commands == [['explicit-fixture-engine', '--tessdata-dir', str(tmp_path), '--list-langs']]
 
 
 def test_replacement_character_is_not_silently_accepted(tmp_path):
@@ -351,3 +432,69 @@ def test_cli_offline_missing_source_reports_failure(tmp_path):
                                capture_output=True, timeout=60)
     assert completed.returncode == 1
     assert b'OFFLINE_SOURCE_MISSING' in completed.stdout
+
+
+def review_fixture(tmp_path):
+    raw = '=1+1 <script>explicit review fixture</script> ' * 3 + '\ufffd'
+    source, _, service = document_service(tmp_path, FixtureReader(raw))
+    outcome = service.prepare_document(source)
+    root = service.store.root
+    write_json(root / 'batch-fixture.json', {'entries': [outcome]})
+    write_json(root / 'latest.json', {'report': 'batch-fixture.json'})
+    return root, outcome, raw
+
+
+def test_review_export_preserves_evidence_and_pending_decisions(tmp_path):
+    root, outcome, raw = review_fixture(tmp_path)
+    # Unlisted images are excluded from evidence even if added after processing.
+    (Path(outcome['output_dir']) / 'page-00001.png').write_bytes(b'unverified image fixture')
+    output = tmp_path / 'review'
+    report = export_document_review(root, output)
+    assert report['count'] == 1 and report['status'] == 'pending_review'
+    record = json.loads((output / 'review.json').read_text(encoding='utf-8'))['records'][0]
+    assert record['native_text'] == raw and record['decision'] == 'pending'
+    assert record['request_key'] == outcome['request_key']
+    assert record['review_basis']
+    with (output / 'review.csv').open(encoding='utf-8-sig', newline='') as stream:
+        row = next(csv.DictReader(stream))
+    assert row['native_text'].startswith("'=1+1") and row['decision'] == 'pending'
+    document = (output / 'review.html').read_text(encoding='utf-8')
+    assert '<script>' not in document and '&lt;script&gt;' in document
+    assert 'data:image/png;base64' not in document
+
+
+def test_review_export_preserves_existing_human_notes(tmp_path):
+    root, _, _ = review_fixture(tmp_path)
+    output = tmp_path / 'review'
+    export_document_review(root, output)
+    notes = output / 'review.csv'
+    notes.write_text('explicit human review fixture', encoding='utf-8')
+    with pytest.raises(PreprocessingError) as caught:
+        export_document_review(root, output)
+    assert caught.value.code == 'REVIEW_EXISTS'
+    assert notes.read_text(encoding='utf-8') == 'explicit human review fixture'
+
+
+def test_review_export_rejects_corrupted_evidence(tmp_path):
+    root, outcome, _ = review_fixture(tmp_path)
+    (Path(outcome['output_dir']) / 'units.jsonl').write_text('tampered fixture', encoding='utf-8')
+    with pytest.raises(PreprocessingError) as caught:
+        export_document_review(root, tmp_path / 'review')
+    assert caught.value.code == 'CACHE_INVALID'
+    assert not (tmp_path / 'review').exists()
+
+
+def test_result_store_read_validates_manifest_identity(tmp_path):
+    root, outcome, _ = review_fixture(tmp_path)
+    store = ResultStore(root)
+    _, result = store.read('documents', outcome['request_key'])
+    assert result['source_id'] == outcome['result']['source_id']
+    with pytest.raises(PreprocessingError):
+        store.read('documents', '../../outside')
+    manifest_path = Path(outcome['output_dir']) / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    manifest['identity']['minimum_characters'] = 41
+    write_json(manifest_path, manifest)
+    with pytest.raises(PreprocessingError) as caught:
+        store.read('documents', outcome['request_key'])
+    assert caught.value.code == 'CACHE_INVALID'

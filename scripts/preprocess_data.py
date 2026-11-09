@@ -30,12 +30,16 @@ def main(argv=None) -> int:
     parser.add_argument('--offline', action='store_true', help='Read URL snapshots previously saved in output')
     parser.add_argument('--skip-media', action='store_true')
     parser.add_argument('--no-ocr', action='store_true')
+    parser.add_argument('--tesseract', type=Path, help='Explicit Tesseract executable')
+    parser.add_argument('--tessdata-dir', type=Path, help='Directory containing OCR traineddata files')
     parser.add_argument('--ocr-language', default='vie+eng')
     parser.add_argument('--minimum-characters', type=int, default=40)
     parser.add_argument('--chunk-characters', type=int, default=1200)
     args = parser.parse_args(argv)
     if not args.inputs and not args.url:
         parser.error('Supply at least one input or --url')
+    if args.no_ocr and (args.tesseract or args.tessdata_dir):
+        parser.error('OCR paths cannot be combined with --no-ocr')
     supported = DOCUMENT_SUFFIXES | MEDIA_SUFFIXES
     paths = []
     for path in args.inputs:
@@ -59,9 +63,11 @@ def main(argv=None) -> int:
             html = HtmlReader()
             readers.update({'.html': html, '.htm': html})
         ocr = None
-        ocr_executable = shutil.which('tesseract')
+        ocr_executable = args.tesseract or shutil.which('tesseract')
+        if args.tessdata_dir and not ocr_executable:
+            raise PreprocessingError('OCR_UNAVAILABLE', 'Cần --tesseract hoặc Tesseract trên PATH.')
         if not args.no_ocr and ocr_executable and '.pdf' in readers:
-            ocr = TesseractOcr(ocr_executable, args.ocr_language)
+            ocr = TesseractOcr(str(ocr_executable), args.ocr_language, args.tessdata_dir)
         media = ExistingMediaChunker() if suffixes & MEDIA_SUFFIXES else None
         service = PreprocessingService(ResultStore(args.output), readers, media, ocr,
                                        args.minimum_characters, args.chunk_characters)

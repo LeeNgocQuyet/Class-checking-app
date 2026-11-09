@@ -1,14 +1,36 @@
 # Nghiên cứu hiệu chỉnh STT có bằng chứng
 
-Cập nhật: 07/11/2026, giờ Việt Nam. Đây là kế hoạch và công cụ phân tích lỗi;
-chưa triển khai tự động sửa transcript, chưa fine-tune, chưa thay notebook STT.
+Cập nhật ngày 10/11/2026, giờ Việt Nam. Đã có công cụ tiền xử lý, review tài
+liệu, chuẩn bị reference audio và so sánh ứng viên thuật ngữ. Chất lượng
+correction sẽ được đánh giá sau khi có reference và nhãn review.
 
 Bổ sung ngày 09/11/2026. Đã có module tiền xử lý media/PDF/HTML và CLI, dùng
 lại MediaProcessor. Đã chạy hai video DSA toàn bộ, bốn PDF và hai URL Princeton,
-sau đó kiểm tra lại offline với 8/8 cache hit. Có 21 trang PDF cần review,
-Tesseract thực tế cần bổ sung môi trường. Xem [hướng dẫn và kết quả tiền xử lý](DATA_PREPROCESSING.md).
-Terminology extraction, correction và tích hợp workflow vào upload/frontend
-thuộc bước tiếp theo.
+sau đó kiểm tra lại offline với 8/8 cache hit. Có 21 trang PDF cần review.
+Xem [hướng dẫn và kết quả tiền xử lý](DATA_PREPROCESSING.md).
+
+Lượt bổ sung đã chạy OCR thật bằng Tesseract 5.5.3 với checkpoint Việt–Anh và
+ghi hash model vào cache. Bộ đối chiếu HTML/CSV/JSON có 21 trang chờ review,
+giữ text native, text OCR và ảnh trang. Có cờ khác biệt token số, cùng kiểm tra
+hash nguồn trước khi xuất. Công cụ nhập nhãn đã kiểm tra source ID, revision
+và nội dung đối chiếu, sau đó lưu quyết định vào revision riêng.
+
+Bổ sung ngày 10/11/2026. Đã tạo sáu đoạn WAV thật, mỗi đoạn 60 giây từ hai
+video DSA, cùng file reference trống và trạng thái chờ xác nhận. Mốc cắt cố
+định cần nghe kiểm tra ranh giới lời nói. Quy trình và lệnh nhập quyết định
+nằm trong [hướng dẫn review và pilot](REVIEW_AND_STT_PILOT.md).
+
+TF-IDF và KeyBERT pretrained đã chạy trên cùng 11.804 ứng viên tự sinh từ
+tài liệu, loại 21 đơn vị chờ review. Checkpoint multilingual được pin revision,
+kiểm hash và chạy lại offline trên CPU. Bảng xếp hạng giữ file/URL, trang/đề mục
+và vị trí text. Cần nhãn để đánh giá chất lượng thuật ngữ, reference để đo
+WER/CER và thí nghiệm correction. Xem [phương pháp và kết quả trích xuất](TERMINOLOGY_EXTRACTION.md).
+
+Người dùng đã xác nhận các nhận xét tài liệu là đại diện cho những nhóm lỗi
+lặp lại. Codex đã đối chiếu thêm 13 trang và cập nhật snapshot feedback-v3.
+Hiện có hai trang danh sách đã chuẩn hóa và 19 trang cần xử lý hình. Đây là
+phần việc kỹ thuật tiếp theo. Đầu vào cần người dùng bổ sung trước mắt là
+reference cho sáu đoạn audio pilot.
 
 ## Phương pháp chung, không phụ thuộc danh sách lỗi của một môn
 
