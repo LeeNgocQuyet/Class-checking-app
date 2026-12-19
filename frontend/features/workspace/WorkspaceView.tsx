@@ -128,48 +128,23 @@ export function WorkspaceView({
       <div className="main-shell">
         <header className="topbar">
           <div className="topbar-breadcrumb">
-            {(vm.selected || view !== "dashboard") && (
-              <button
-                type="button"
-                className="topbar-back-btn"
-                title="Quay lại"
-                aria-label="Quay lại"
-                onClick={() => {
-                  if (vm.selected) {
-                    vm.backToLectures();
-                  } else if (window.history.length > 1) {
-                    window.history.back();
-                  } else {
-                    vm.navigate("dashboard");
-                  }
-                }}
-              >
-                <ArrowLeft size={15} />
-                <span>Quay lại</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="breadcrumb-link"
-              onClick={() => vm.navigate("dashboard")}
-            >
-              {vi.common.workspace}
-            </button>
-            <ChevronRight size={14} />
             {vm.selected ? (
               <>
                 <button
                   type="button"
-                  className="breadcrumb-link"
+                  className="topbar-back-btn"
                   onClick={vm.backToLectures}
                 >
-                  {nav.find((item) => item.id === view)?.label}
+                  <ArrowLeft size={15} />
+                  <span>{nav.find((item) => item.id === view)?.label}</span>
                 </button>
                 <ChevronRight size={14} />
                 <strong>{vi.home.lectureDetail}</strong>
               </>
             ) : (
-              <strong>{nav.find((item) => item.id === view)?.label}</strong>
+              <strong className="topbar-title">
+                {nav.find((item) => item.id === view)?.label}
+              </strong>
             )}
           </div>
           <span
