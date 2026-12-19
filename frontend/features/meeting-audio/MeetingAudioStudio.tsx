@@ -5,9 +5,9 @@ import {
   AlertTriangle,
   AudioWaveform,
   CheckCircle2,
+  ChevronDown,
   LoaderCircle,
   Mic,
-  Play,
   Square,
   Upload,
   Volume2,
@@ -73,6 +73,13 @@ function encodeWav16k(chunks: Float32Array[]): Blob {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+const MODE_LABELS: Record<EnhancementMode, string> = {
+  zipenhancer_plus_agc: "Tự động lọc nhiễu & cân bằng giọng nói (ZipEnhancer + AGC)",
+  zipenhancer_only: "Chỉ lọc nhiễu & khử dội âm (ZipEnhancer)",
+  agc_only: "Chỉ cân bằng âm lượng gần–xa (Adaptive AGC)",
+  raw: "Giữ nguyên âm thanh gốc",
+};
+
 const fmt = (v: number, digits = 1) => v.toFixed(digits).replace(".", ",");
 const pct = (v: number) => `${(v * 100).toFixed(2).replace(".", ",")}%`;
 
@@ -81,7 +88,6 @@ export function MeetingAudioStudio() {
   const [benchmark, setBenchmark] = useState<BenchmarkSummary | null>(null);
   const [mode, setMode] = useState<EnhancementMode>("zipenhancer_plus_agc");
   const [runAsr, setRunAsr] = useState(true);
-  const [saveRecording, setSaveRecording] = useState(false);
 
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -89,7 +95,6 @@ export function MeetingAudioStudio() {
   const [live, setLive] = useState<LiveMonitorMetrics | null>(null);
   const [result, setResult] = useState<MeetingProcessResult | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [showBenchmark, setShowBenchmark] = useState(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -107,7 +112,7 @@ export function MeetingAudioStudio() {
         if (active) setStatus(st);
       })
       .catch((err: Error) => {
-        if (active) setError(err.message || "Không tải được trạng thái module âm thanh.");
+        if (active) setError(err.message || "Không tải được trạng thái xử lý âm thanh.");
       });
     meetingAudioModel
       .benchmark()
@@ -141,7 +146,7 @@ export function MeetingAudioStudio() {
     setLive(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       setError(
-        "Trình duyệt chưa hỗ trợ thu micro ở địa chỉ này. Hãy mở qua http://127.0.0.1:3000 hoặc HTTPS.",
+        "Trình duyệt chưa hỗ trợ thu micro ở địa chỉ này. Hãy mở ứng dụng qua HTTPS.",
       );
       return;
     }
@@ -221,10 +226,10 @@ export function MeetingAudioStudio() {
       const wavBlob = encodeWav16k(chunks);
       const res = await meetingAudioModel.processWav(
         wavBlob,
-        `live_mic_${Date.now()}.wav`,
+        `cuoc_hop_${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.wav`,
         mode,
         runAsr,
-        saveRecording,
+        false,
         "live_mic",
       );
       setResult(res);
@@ -237,7 +242,7 @@ export function MeetingAudioStudio() {
 
   async function handleUploadWav() {
     if (!selectedFile) {
-      setError("Hãy chọn một tệp .wav trước khi phân tích.");
+      setError("Hãy chọn một tệp ghi âm .wav trước khi xử lý.");
       return;
     }
     setProcessing(true);
@@ -259,7 +264,7 @@ export function MeetingAudioStudio() {
     }
   }
 
-  async function handleRunDemo(sampleKey: string) {
+  async function handleRunReferenceSample(sampleKey: string) {
     setProcessing(true);
     setError("");
     try {
@@ -270,12 +275,13 @@ export function MeetingAudioStudio() {
       );
       setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể chạy mẫu demo.");
+      setError(err instanceof Error ? err.message : "Không thể chạy bản thu chuẩn.");
     } finally {
       setProcessing(false);
     }
   }
 
+  const modelsReady = Boolean(status?.zipenhancer_ready && status?.zipformer_ready);
   const meterPct = live
     ? Math.max(0, Math.min(100, ((live.rms_dbfs + 60) / 55) * 100))
     : 0;
@@ -296,104 +302,77 @@ export function MeetingAudioStudio() {
         </div>
       )}
 
-      {/* Status & Controls Bar */}
+      {/* Primary Live Meeting Monitoring Card */}
       <section className="panel space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold">
-              Cấu hình Xử lý Âm thanh Phòng họp (100% Offline ONNX)
-            </h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Mic size={20} className="text-[var(--green)]" />
+              <h2 className="text-lg font-bold">
+                Ghi âm &amp; Giám sát Chất lượng Giọng nói Phòng họp
+              </h2>
+            </div>
             <p className="text-sm text-[var(--muted)]">
-              ZipEnhancer Transformer khử nhiễu/dội âm, Speech-Gated Adaptive AGC
-              cân bằng giọng gần–xa và Zipformer-VI-30M nhận dạng tiếng Việt cục bộ.
+              Theo dõi mức âm lượng theo thời gian thực để cảnh báo khi người nói ngồi
+              xa micro, sau đó tự động lọc nhiễu, cân bằng giọng nói và tạo bản chép lời.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+              modelsReady
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-amber-100 text-amber-800"
+            }`}
+          >
             <span
-              className={`rounded-full px-3 py-1 ${
-                status?.zipenhancer_ready
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-amber-100 text-amber-800"
+              className={`h-2 w-2 rounded-full ${
+                modelsReady ? "bg-emerald-600" : "bg-amber-500"
               }`}
-            >
-              {status?.zipenhancer_ready
-                ? "ZipEnhancer ONNX: Sẵn sàng"
-                : "ZipEnhancer ONNX: Chưa tải"}
-            </span>
-            <span
-              className={`rounded-full px-3 py-1 ${
-                status?.zipformer_ready
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-amber-100 text-amber-800"
-              }`}
-            >
-              {status?.zipformer_ready
-                ? "Zipformer-VI-30M: Sẵn sàng"
-                : "Zipformer-VI-30M: Chưa tải"}
-            </span>
-          </div>
+            />
+            {modelsReady
+              ? "Xử lý ngoại tuyến sẵn sàng"
+              : "Đang kiểm tra mô hình âm thanh"}
+          </span>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Chế độ tăng cường âm thanh
-            <select
-              value={mode}
-              disabled={recording || processing}
-              onChange={(e) => setMode(e.target.value as EnhancementMode)}
-              className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 font-normal"
-            >
-              {(status?.modes ?? [
-                {
-                  id: "zipenhancer_plus_agc",
-                  label: "ZipEnhancer + Adaptive AGC (Đề xuất)",
-                },
-                {
-                  id: "zipenhancer_only",
-                  label: "ZipEnhancer Transformer (ONNX)",
-                },
-                { id: "agc_only", label: "Speech-Gated Adaptive AGC" },
-                { id: "raw", label: "Raw (Gốc chưa xử lý)" },
-              ]).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
+        {/* Compact Settings Row */}
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--paper)] p-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
+              Chế độ xử lý âm thanh
+              <select
+                value={mode}
+                disabled={recording || processing}
+                onChange={(e) => setMode(e.target.value as EnhancementMode)}
+                className="rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-sm font-medium text-[var(--ink)]"
+              >
+                {(
+                  [
+                    "zipenhancer_plus_agc",
+                    "zipenhancer_only",
+                    "agc_only",
+                    "raw",
+                  ] as EnhancementMode[]
+                ).map((m) => (
+                  <option key={m} value={m}>
+                    {MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label className="flex items-center gap-2 self-end rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={runAsr}
-              disabled={processing}
-              onChange={(e) => setRunAsr(e.target.checked)}
-            />
-            Chạy đối chứng nhận dạng Zipformer (Trước &amp; Sau)
-          </label>
-
-          <label className="flex items-center gap-2 self-end rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={saveRecording}
-              disabled={processing}
-              onChange={(e) => setSaveRecording(e.target.checked)}
-            />
-            Lưu bản thu micro vào thư mục real-recordings
-          </label>
-        </div>
-      </section>
-
-      {/* Section 1: Live Mic Monitoring */}
-      <section className="panel space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Mic size={20} className="text-[var(--green)]" />
-            <h2 className="text-lg font-bold">
-              1. Giám sát Micro Trực tiếp &amp; Cảnh báo Nói bé (250ms)
-            </h2>
+            <label className="flex items-center gap-2 pt-4 text-sm font-medium text-[var(--ink)]">
+              <input
+                type="checkbox"
+                checked={runAsr}
+                disabled={processing}
+                onChange={(e) => setRunAsr(e.target.checked)}
+              />
+              Tự động chuyển lời nói thành văn bản (Zipformer)
+            </label>
           </div>
-          <div className="flex flex-wrap gap-2">
+
+          <div>
             {!recording ? (
               <button
                 className="primary"
@@ -401,7 +380,7 @@ export function MeetingAudioStudio() {
                 onClick={() => void startMic()}
               >
                 <Mic size={16} />
-                Bắt đầu Thu &amp; Giám sát Micro
+                Bắt đầu ghi âm &amp; giám sát
               </button>
             ) : (
               <button
@@ -409,12 +388,13 @@ export function MeetingAudioStudio() {
                 onClick={() => void stopAndProcessMic()}
               >
                 <Square size={16} />
-                Dừng &amp; Chạy Tăng cường + Zipformer
+                Dừng &amp; xử lý bản ghi
               </button>
             )}
           </div>
         </div>
 
+        {/* Real-Time Acoustic Meter */}
         <div className="grid gap-3 text-sm sm:grid-cols-3">
           <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] p-3">
             <div className="text-xs font-semibold text-[var(--muted)]">
@@ -426,7 +406,7 @@ export function MeetingAudioStudio() {
           </div>
           <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] p-3">
             <div className="text-xs font-semibold text-[var(--muted)]">
-              SNR ước lượng (300–2800 Hz)
+              Tỷ lệ tín hiệu / nhiễu (SNR)
             </div>
             <div className="mt-1 text-xl font-bold">
               {live ? `${fmt(live.snr_db, 1)} dB` : "— dB"}
@@ -434,7 +414,7 @@ export function MeetingAudioStudio() {
           </div>
           <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] p-3">
             <div className="text-xs font-semibold text-[var(--muted)]">
-              Độ tụt so với người gần mic
+              Chênh lệch so với người gần mic
             </div>
             <div className="mt-1 text-xl font-bold">
               {live ? `${fmt(live.relative_drop_db, 1)} dB` : "— dB"}
@@ -456,7 +436,7 @@ export function MeetingAudioStudio() {
         </div>
 
         <div
-          className={`flex items-center gap-2 rounded-lg border-2 px-4 py-3 text-sm font-semibold ${bannerTone}`}
+          className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-semibold ${bannerTone}`}
           role="status"
         >
           {live?.severity === "ok" || !live ? (
@@ -469,78 +449,46 @@ export function MeetingAudioStudio() {
               ? live.alert_message ||
                 (live.is_speech
                   ? "Âm lượng giọng nói đạt chuẩn rõ nét."
-                  : "Khoảng lặng phòng họp — không kích hoạt cảnh báo sai.")
-              : 'Sẵn sàng. Bấm "Bắt đầu Thu" rồi thử nói sát micro (0,5m) và lùi ra xa (2–4m) để xem cảnh báo tức thời.'}
+                  : "Khoảng lặng phòng họp — tín hiệu nền ổn định.")
+              : "Sẵn sàng giám sát micro phòng họp theo thời gian thực."}
           </span>
         </div>
       </section>
 
-      {/* Section 2: Upload WAV or Explicit Demo Fixtures */}
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="panel space-y-3">
+      {/* Secondary Clean Upload Card */}
+      <section className="panel flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Upload size={18} className="text-[var(--green)]" />
             <h2 className="text-base font-bold">
-              2. Tải Tệp WAV Cuộc họp để Chẩn đoán &amp; Làm sạch
+              Xử lý Tệp Ghi âm Cuộc họp Có sẵn (.wav)
             </h2>
           </div>
           <p className="text-xs text-[var(--muted)]">
-            Hỗ trợ tệp WAV thực tế (tối đa 50 MB / 5 phút). Hệ thống tự động đổi
-            tần số về 16 kHz, phát hiện đoạn nói bé và đối chứng Trước–Sau.
+            Tải lên bản ghi phòng họp để tự động phát hiện đoạn nói nhỏ, khử nhiễu nền
+            và chuyển giọng nói thành văn bản tiếng Việt.
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="file"
-              accept=".wav,audio/wav"
-              disabled={processing || recording}
-              onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-              className="text-sm"
-            />
-            <button
-              className="primary"
-              disabled={!selectedFile || processing || recording}
-              onClick={() => void handleUploadWav()}
-            >
-              {processing ? (
-                <LoaderCircle size={16} className="spin" />
-              ) : (
-                <AudioWaveform size={16} />
-              )}
-              Phân tích &amp; Tăng cường
-            </button>
-          </div>
         </div>
-
-        <div className="panel space-y-3">
-          <div className="flex items-center gap-2">
-            <Play size={18} className="text-[var(--green)]" />
-            <h2 className="text-base font-bold">
-              Mẫu Demo Phòng họp Có sẵn (Explicit Demo Fixtures)
-            </h2>
-          </div>
-          <p className="text-xs text-[var(--muted)]">
-            Dữ liệu mẫu phòng họp chuẩn hóa từ FLEURS-vi để chạy demo nhanh 1 chạm
-            ngay cả trong phòng yên tĩnh (chạy thật qua ZipEnhancer + Zipformer).
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {(status?.demo_samples ?? []).length === 0 ? (
-              <span className="text-xs text-[var(--muted)]">
-                Chưa có tệp mẫu trong artifacts/meeting-audio-benchmark/audio/.
-              </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="file"
+            accept=".wav,audio/wav"
+            disabled={processing || recording}
+            onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+            className="text-sm"
+          />
+          <button
+            className="primary"
+            disabled={!selectedFile || processing || recording}
+            onClick={() => void handleUploadWav()}
+          >
+            {processing ? (
+              <LoaderCircle size={16} className="spin" />
             ) : (
-              status?.demo_samples.map((s) => (
-                <button
-                  key={s.key}
-                  disabled={processing || recording}
-                  title={s.description}
-                  onClick={() => void handleRunDemo(s.key)}
-                >
-                  <Volume2 size={15} />
-                  {s.label}
-                </button>
-              ))
+              <AudioWaveform size={16} />
             )}
-          </div>
+            Phân tích &amp; làm sạch tệp
+          </button>
         </div>
       </section>
 
@@ -549,24 +497,24 @@ export function MeetingAudioStudio() {
         <section className="panel flex items-center gap-3" role="status">
           <LoaderCircle size={20} className="spin text-[var(--green)]" />
           <div>
-            <strong>Đang xử lý âm thanh bằng ZipEnhancer ONNX &amp; Zipformer CPU...</strong>
+            <strong>Đang xử lý âm thanh và nhận dạng tiếng nói...</strong>
             <p className="text-xs text-[var(--muted)]">
-              Quá trình chạy hoàn toàn ngoại tuyến trên máy chủ cục bộ (thường mất 3–15 giây tùy độ dài đoạn thu).
+              Hệ thống đang lọc nhiễu bằng ZipEnhancer ONNX và chuyển lời nói thành văn bản cục bộ.
             </p>
           </div>
         </section>
       )}
 
-      {/* Section 3: A/B Result Comparison */}
+      {/* Results & A/B Comparison */}
       {result && (
         <section className="panel space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold">
-              3. Kết quả Đối chứng Trước – Sau ({result.filename})
+              Kết quả Xử lý ({result.filename})
             </h2>
             <span className="rounded-full bg-[var(--mint)] px-3 py-1 text-xs font-semibold text-[var(--green)]">
-              Thời lượng: {fmt(result.duration_s, 1)}s · Xử lý: {fmt(result.processing_seconds, 2)}s
-              {result.source_kind === "demo_fixture" ? " · Mẫu Demo" : ""}
+              Thời lượng: {fmt(result.duration_s, 1)}s · Thời gian xử lý:{" "}
+              {fmt(result.processing_seconds, 2)}s
             </span>
           </div>
 
@@ -582,7 +530,7 @@ export function MeetingAudioStudio() {
             </div>
             <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] p-3">
               <div className="text-xs font-semibold text-[var(--muted)]">
-                Nhiễu nền (Noise Floor) ↓
+                Nhiễu nền ↓
               </div>
               <div className="mt-1 text-lg font-bold">
                 {fmt(result.raw_metrics.noise_floor_dbfs, 1)} →{" "}
@@ -591,7 +539,7 @@ export function MeetingAudioStudio() {
             </div>
             <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] p-3">
               <div className="text-xs font-semibold text-[var(--muted)]">
-                Tỷ lệ lời nói bị nhỏ
+                Tỷ lệ đoạn nói nhỏ
               </div>
               <div className="mt-1 text-lg font-bold">
                 {pct(result.raw_metrics.low_volume_speech_ratio)} →{" "}
@@ -600,7 +548,7 @@ export function MeetingAudioStudio() {
             </div>
             <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] p-3">
               <div className="text-xs font-semibold text-[var(--muted)]">
-                Số cảnh báo phát hiện
+                Cảnh báo phát hiện
               </div>
               <div className="mt-1 text-lg font-bold text-amber-700">
                 {result.warnings.length} đoạn
@@ -611,7 +559,7 @@ export function MeetingAudioStudio() {
           {result.warnings.length > 0 && (
             <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm">
               <strong className="text-amber-900">
-                Các đoạn nói bé / ở xa micro phát hiện trên timeline:
+                Các mốc thời gian có giọng nói nhỏ / ở xa micro:
               </strong>
               <ul className="list-disc space-y-1 pl-5 text-xs text-amber-950">
                 {result.warnings.map((w, idx) => (
@@ -626,7 +574,7 @@ export function MeetingAudioStudio() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 rounded-lg border border-[var(--line)] p-3">
-              <strong className="text-sm">Bản Gốc (Chưa xử lý)</strong>
+              <strong className="text-sm">Âm thanh gốc</strong>
               <audio
                 controls
                 className="w-full"
@@ -635,7 +583,7 @@ export function MeetingAudioStudio() {
               {runAsr && (
                 <div className="rounded-md bg-[var(--paper)] p-3 text-sm">
                   <div className="mb-1 text-xs font-semibold text-[var(--muted)]">
-                    Zipformer-VI-30M (Bản gốc):
+                    Bản chép lời (Âm thanh gốc):
                   </div>
                   {result.raw_transcript || <em>(Không nhận dạng được lời nói)</em>}
                 </div>
@@ -644,7 +592,7 @@ export function MeetingAudioStudio() {
 
             <div className="space-y-2 rounded-lg border border-emerald-300 bg-emerald-50/30 p-3">
               <strong className="text-sm text-emerald-900">
-                Sau xử lý ({result.mode})
+                Sau xử lý âm thanh
               </strong>
               <audio
                 controls
@@ -654,7 +602,7 @@ export function MeetingAudioStudio() {
               {runAsr && (
                 <div className="rounded-md bg-white p-3 text-sm">
                   <div className="mb-1 text-xs font-semibold text-emerald-800">
-                    Zipformer-VI-30M (Sau tăng cường):
+                    Bản chép lời (Sau tăng cường):
                   </div>
                   {result.enhanced_transcript || (
                     <em>(Không nhận dạng được lời nói)</em>
@@ -666,111 +614,138 @@ export function MeetingAudioStudio() {
         </section>
       )}
 
-      {/* Section 4: Verified FLEURS-vi Benchmark Summary */}
-      {benchmark?.available && benchmark.corpus && (
-        <section className="panel space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold">
-                4. Số liệu Thực nghiệm Chuẩn hóa ({benchmark.corpus.utterances_count}{" "}
-                câu {benchmark.corpus.source})
-              </h2>
-              <p className="text-xs text-[var(--muted)]">
-                Clean Studio Baseline: Offline Zipformer WER ={" "}
-                {pct(benchmark.corpus.clean_baseline_offline_wer)} ·{" "}
-                {benchmark.meeting_multiturn?.sessions_count ?? 5} phiên họp đa
-                người nói (SNR{" "}
-                {fmt(benchmark.meeting_multiturn?.raw_mean_snr_db ?? 0, 1)} →{" "}
-                {fmt(benchmark.meeting_multiturn?.enhanced_mean_snr_db ?? 0, 1)}{" "}
-                dB, Recall cảnh báo{" "}
-                {pct(
-                  benchmark.meeting_multiturn?.warning_detector.window_recall ??
-                    0,
-                )}
-                , Báo sai im lặng{" "}
-                {pct(
-                  benchmark.meeting_multiturn?.warning_detector
-                    .silence_false_alarm_rate ?? 0,
-                )}
-                )
-              </p>
-            </div>
-            <button onClick={() => setShowBenchmark((v) => !v)}>
-              {showBenchmark ? "Ẩn bảng đối chứng" : "Xem bảng đối chứng 0.5m / 2m / 4m"}
-            </button>
-          </div>
+      {/* Collapsed-by-default Evaluation & Reference Drawer (clean production surface) */}
+      {(benchmark?.available || (status?.demo_samples?.length ?? 0) > 0) && (
+        <details className="panel">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-[var(--muted)]">
+            <span>Thông tin đánh giá &amp; bản thu kiểm chuẩn hệ thống</span>
+            <ChevronDown size={16} />
+          </summary>
 
-          {showBenchmark && benchmark.distances && benchmark.per_distance && (
-            <div className="space-y-4 overflow-x-auto">
-              {benchmark.distances.map(([dk, dl]) => (
-                <div key={dk}>
-                  <h3 className="mb-1 text-sm font-bold">{dl}</h3>
-                  <table className="w-full border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-[var(--paper)] text-left">
-                        <th className="border border-[var(--line)] p-2">Cấu hình</th>
-                        <th className="border border-[var(--line)] p-2 text-right">
-                          Âm lượng
-                        </th>
-                        <th className="border border-[var(--line)] p-2 text-right">
-                          PESQ ↑
-                        </th>
-                        <th className="border border-[var(--line)] p-2 text-right">
-                          STOI ↑
-                        </th>
-                        <th className="border border-[var(--line)] p-2 text-right">
-                          SI-SDR ↑
-                        </th>
-                        <th className="border border-[var(--line)] p-2 text-right">
-                          Offline WER ↓
-                        </th>
-                        <th className="border border-[var(--line)] p-2 text-right">
-                          Streaming WER ↓
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(benchmark.modes ?? []).map(([mk]) => {
-                        const r = benchmark.per_distance?.[dk]?.[mk];
-                        if (!r) return null;
-                        return (
-                          <tr
-                            key={mk}
-                            className={
-                              mk === "zipenhancer_plus_agc" ? "bg-emerald-50 font-semibold" : ""
-                            }
-                          >
-                            <td className="border border-[var(--line)] p-2">
-                              {r.label}
-                            </td>
-                            <td className="border border-[var(--line)] p-2 text-right">
-                              {fmt(r.active_speech_dbfs, 1)} dBFS
-                            </td>
-                            <td className="border border-[var(--line)] p-2 text-right">
-                              {fmt(r.pesq_mos, 3)} ± {fmt(r.pesq_std, 2)}
-                            </td>
-                            <td className="border border-[var(--line)] p-2 text-right">
-                              {fmt(r.stoi, 3)} ± {fmt(r.stoi_std, 2)}
-                            </td>
-                            <td className="border border-[var(--line)] p-2 text-right">
-                              {fmt(r.si_sdr_db, 2)} dB
-                            </td>
-                            <td className="border border-[var(--line)] p-2 text-right">
-                              {pct(r.zipformer_offline_wer)}
-                            </td>
-                            <td className="border border-[var(--line)] p-2 text-right">
-                              {pct(r.zipformer_streaming_wer)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+          <div className="mt-4 space-y-4 border-t border-[var(--line)] pt-4">
+            {(status?.demo_samples?.length ?? 0) > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  Bản thu kiểm chuẩn nhanh
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
+                <div className="flex flex-wrap gap-2">
+                  {status?.demo_samples.map((s) => (
+                    <button
+                      key={s.key}
+                      disabled={processing || recording}
+                      title={s.description}
+                      onClick={() => void handleRunReferenceSample(s.key)}
+                    >
+                      <Volume2 size={15} />
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {benchmark?.available &&
+              benchmark.corpus &&
+              benchmark.distances &&
+              benchmark.per_distance && (
+                <div className="space-y-3 overflow-x-auto">
+                  <p className="text-xs text-[var(--muted)]">
+                    Đánh giá trên {benchmark.corpus.utterances_count} câu{" "}
+                    {benchmark.corpus.source} (Baseline sạch: Offline WER{" "}
+                    {pct(benchmark.corpus.clean_baseline_offline_wer)}) và{" "}
+                    {benchmark.meeting_multiturn?.sessions_count ?? 5} phiên họp
+                    gần–xa (SNR{" "}
+                    {fmt(benchmark.meeting_multiturn?.raw_mean_snr_db ?? 0, 1)} →{" "}
+                    {fmt(
+                      benchmark.meeting_multiturn?.enhanced_mean_snr_db ?? 0,
+                      1,
+                    )}{" "}
+                    dB, Recall cảnh báo{" "}
+                    {pct(
+                      benchmark.meeting_multiturn?.warning_detector
+                        .window_recall ?? 0,
+                    )}
+                    , Báo sai im lặng{" "}
+                    {pct(
+                      benchmark.meeting_multiturn?.warning_detector
+                        .silence_false_alarm_rate ?? 0,
+                    )}
+                    ).
+                  </p>
+                  {benchmark.distances.map(([dk, dl]) => (
+                    <div key={dk}>
+                      <h3 className="mb-1 text-xs font-bold">{dl}</h3>
+                      <table className="w-full border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[var(--paper)] text-left">
+                            <th className="border border-[var(--line)] p-2">
+                              Cấu hình
+                            </th>
+                            <th className="border border-[var(--line)] p-2 text-right">
+                              Âm lượng
+                            </th>
+                            <th className="border border-[var(--line)] p-2 text-right">
+                              PESQ ↑
+                            </th>
+                            <th className="border border-[var(--line)] p-2 text-right">
+                              STOI ↑
+                            </th>
+                            <th className="border border-[var(--line)] p-2 text-right">
+                              SI-SDR ↑
+                            </th>
+                            <th className="border border-[var(--line)] p-2 text-right">
+                              Offline WER ↓
+                            </th>
+                            <th className="border border-[var(--line)] p-2 text-right">
+                              Streaming WER ↓
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(benchmark.modes ?? []).map(([mk]) => {
+                            const r = benchmark.per_distance?.[dk]?.[mk];
+                            if (!r) return null;
+                            return (
+                              <tr
+                                key={mk}
+                                className={
+                                  mk === "zipenhancer_plus_agc"
+                                    ? "bg-emerald-50 font-semibold"
+                                    : ""
+                                }
+                              >
+                                <td className="border border-[var(--line)] p-2">
+                                  {r.label}
+                                </td>
+                                <td className="border border-[var(--line)] p-2 text-right">
+                                  {fmt(r.active_speech_dbfs, 1)} dBFS
+                                </td>
+                                <td className="border border-[var(--line)] p-2 text-right">
+                                  {fmt(r.pesq_mos, 3)} ± {fmt(r.pesq_std, 2)}
+                                </td>
+                                <td className="border border-[var(--line)] p-2 text-right">
+                                  {fmt(r.stoi, 3)} ± {fmt(r.stoi_std, 2)}
+                                </td>
+                                <td className="border border-[var(--line)] p-2 text-right">
+                                  {fmt(r.si_sdr_db, 2)} dB
+                                </td>
+                                <td className="border border-[var(--line)] p-2 text-right">
+                                  {pct(r.zipformer_offline_wer)}
+                                </td>
+                                <td className="border border-[var(--line)] p-2 text-right">
+                                  {pct(r.zipformer_streaming_wer)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+              )}
+          </div>
+        </details>
       )}
     </div>
   );
