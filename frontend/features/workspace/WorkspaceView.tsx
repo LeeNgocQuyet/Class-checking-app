@@ -16,6 +16,7 @@ import {
   Search,
   ArrowLeft,
   AudioWaveform,
+  Mic,
 } from "lucide-react";
 import { vi } from "@/content/vi";
 import { labels, time } from "@/lib/presentation";
@@ -147,18 +148,46 @@ export function WorkspaceView({
               </strong>
             )}
           </div>
-          <span
-            className={`connection-status ${vm.connectionError ? "offline" : ""}`}
-            role="status"
-          >
-            {vm.connectionError
-              ? vi.ui.connectionLost
-              : vm.refreshing
-                ? vi.ui.updating
-                : loaded
-                  ? vi.ui.connectionOk
-                  : vi.ui.connectionPending}
-          </span>
+          <div className="topbar-actions">
+            {view !== "meeting_audio" && (
+              <button
+                type="button"
+                className="topbar-quick-btn"
+                onClick={() => vm.navigate("meeting_audio")}
+              >
+                <Mic size={14} />
+                <span>Ghi âm phòng họp</span>
+              </button>
+            )}
+            <span
+              className={`status-indicator ${
+                vm.connectionError
+                  ? "is-offline"
+                  : vm.refreshing
+                    ? "is-syncing"
+                    : loaded
+                      ? "is-ready"
+                      : "is-syncing"
+              }`}
+              role="status"
+              title={
+                vm.connectionError
+                  ? vi.ui.connectionLost
+                  : vm.refreshing
+                    ? vi.ui.updating
+                    : loaded
+                      ? "Hệ thống sẵn sàng"
+                      : vi.ui.connectionPending
+              }
+            >
+              <span className="status-dot" aria-hidden="true" />
+              {vm.connectionError ? (
+                <span>Mất kết nối</span>
+              ) : vm.refreshing ? (
+                <span>{vi.ui.updating}</span>
+              ) : null}
+            </span>
+          </div>
         </header>
         <main>
           {vm.connectionError && (
