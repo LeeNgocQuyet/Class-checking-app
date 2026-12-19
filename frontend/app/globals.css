@@ -1890,7 +1890,8 @@ main {
 .empty p {
   font-size: 14px;
   margin: 0 0 6px;
-  max-width: 520px;
+  max-width: 640px;
+  text-wrap: balance;
 }
 .empty button {
   font-size: 14px;
@@ -2534,11 +2535,31 @@ footer span:first-child {
 }
 
 .date-filter {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 12px;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--muted);
+  white-space: nowrap;
+}
+.date-filter input[type="date"] {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+.date-filter:focus-within {
+  border-color: var(--green);
 }
 @media (max-width: 700px) {
   .list-filters .date-filter {
