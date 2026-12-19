@@ -1,0 +1,17 @@
+{
+  "id": "quyetlengoc/kltn-dsa-stt-benchmark-20261117",
+  "title": "KLTN DSA STT Benchmark 20261117",
+  "code_file": "dsa-stt-benchmark.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "quyetlengoc/kltn-dsa-pilot-audio-v1"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

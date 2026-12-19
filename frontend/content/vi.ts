@@ -6,6 +6,10 @@ export const vi = {
     invalidDates: "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.",
     overview: "Tổng quan",
     lectures: "Bài giảng",
+    meetingAudio: "Phòng họp & Âm thanh",
+    meetingAudioHeading: "Tăng cường Âm thanh Phòng họp & Cảnh báo Nói bé",
+    meetingAudioHint:
+      "Giám sát âm lượng micro trực tiếp (250ms), khử nhiễu cân bằng giọng gần–xa với ZipEnhancer + AGC và nhận dạng tiếng Việt ngoại tuyến Zipformer.",
     review: "Kiểm duyệt",
     published: "Bài đã xuất bản",
     recordings: "Bản ghi trên thiết bị",

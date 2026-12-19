@@ -138,6 +138,38 @@ và khớp span nguồn. Biên bản nằm tại
 `artifacts/preprocessing/dsa-review-feedback-v2/validation.json`.
 Các kết quả này tiếp tục ở trạng thái candidate_preview.
 
+### Bổ sung ngày 17/11/2026: Nhận diện trọng số Text cho Slide và So sánh 6 phương pháp
+
+Để xử lý đặc thù tài liệu đầu vào là **slide bài giảng tóm tắt** (văn bản ngắn, thưa, lặp tiêu đề đầu/chân trang và xen lẫn cú pháp code/ví dụ), module `backend/app/terminology/weighting.py` và `backend/app/terminology/evaluation.py` đã bổ sung:
+
+1. **Nhận diện vùng cấu trúc & ranh giới dòng trên Slide (`compute_term_weights`):**
+   - Phát hiện tự động dòng header/footer lặp lại xuyên suốt các trang PDF (như `Sorting <trang>`, `ROBERT SEDGEWICK | KEVIN WAYNE`).
+   - Kiểm tra tính toàn vẹn nội dòng (`intraline_ratio`): phạt nặng các cụm từ giả tạo do nối ngang qua dấu xuống dòng hoặc số trang bị lược bỏ (như `sorting ví`, `sorting ví dụ tiếp`).
+   - Tăng trọng số cho vùng tiêu đề slide, đề mục HTML (`head`) và dòng định nghĩa thuật ngữ song ngữ có ngoặc đơn (ví dụ: `Sắp xếp trộn (Merge Sort)`).
+   - Giảm trọng số cho từ khung diễn ngôn slide (`ví dụ tiếp`, `exercises`, `proposition`, `property`), từ khóa cú pháp ngôn ngữ lập trình (`public static void`, `compareto`, `exch`), và chuỗi ký tự đơn lẻ từ hình minh họa (`r t e x`).
+2. **Bổ sung mô hình Okapi BM25 (`Bm25Ranker`) và đối chứng 6 cấu hình:**
+   - Chạy so sánh trực tiếp `tfidf`, `bm25`, `keybert` (unweighted) với `weighted_tfidf`, `weighted_bm25`, `weighted_keybert` trên cùng 11.852 ứng viên và đối chiếu với các thuật ngữ thực tế giảng viên phát âm trong 6 đoạn audio DSA (`360 giây`).
+
+```powershell
+$env:HF_HUB_OFFLINE = '1'
+$env:TRANSFORMERS_OFFLINE = '1'
+.\.venv\Scripts\python.exe scripts\evaluate_weighted_terms.py artifacts\preprocessing\dsa
+```
+
+| Phương pháp | `Noise Rate@30` | `Intraline@30` | `Anchor@30` | `Spoken Hits@30 / @50` | `Precision@30` | `NDCG@30` | `NDCG@50` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `tfidf` | 36,67% | 93,33% | 86,67% | 3 / 4 | 10,00% | 0,1588 | 0,1476 |
+| `bm25` | 66,67% | 73,33% | 46,67% | 3 / 6 | 10,00% | 0,0234 | 0,0583 |
+| `keybert` | 26,67% | 83,33% | 66,67% | 4 / 6 | 13,33% | 0,1153 | 0,1111 |
+| `weighted_tfidf` | **0,00%** | **100,0%** | 96,67% | **8 / 11** | **26,67%** | **0,3008** | **0,2831** |
+| `weighted_bm25` | **0,00%** | **100,0%** | **100,0%** | **8 / 12** | **26,67%** | 0,2187 | 0,2345 |
+| `weighted_keybert` | **0,00%** | **100,0%** | **100,0%** | **10 / 11** | **33,33%** | **0,3125** | **0,2798** |
+| `weighted_hybrid` *(RRF)* | **0,00%** | **100,0%** | **100,0%** | **8 / 11** | **26,67%** | **0,3212** | **0,3258** |
+
+*Ghi chú cập nhật ngày 01/12/2026:* Bộ trọng số v2 bổ sung tách ranh giới dấu ngoặc/ký hiệu toán học (`PHRASE_BOUNDARY_RE`), trích xuất tự động cặp thuật ngữ song ngữ trong ngoặc (`extract_slide_bilingual_pairs`), triệt tiêu cụm con lồng nhau theo nguyên lý C-Value (`cvalue_factor`) và hợp nhất xếp hạng bằng Reciprocal Rank Fusion (`weighted_hybrid`), nâng `Precision@30` của `weighted_keybert` lên **33,33%** (`10/30` thuật ngữ khớp bài giảng) và `NDCG@30` của `weighted_hybrid` lên **0,3212** (+178% so với baseline KeyBERT). Danh sách thuật ngữ sạch xuất tự động tại `slide_context_terms.json` (`reference_used=false`).
+
+Kết quả chi tiết lưu tại `artifacts/preprocessing/dsa-weighted-terminology/evaluation_summary.json` và `rankings_comparison.csv`.
+
 ## Kiến trúc và kiểm thử
 
 ```text
@@ -146,6 +178,9 @@ terminology/
   checkpoint.py       # Kiểm SHA-256 checkpoint offline
   text.py             # Chuẩn hóa, acronym và token có offset nguồn
   infrastructure.py   # TF-IDF và KeyBERT pretrained adapters
+  weighting.py        # Trọng số cấu trúc slide, C-Value, trích cặp song ngữ và Okapi BM25
+  correction.py       # Hiệu chỉnh hậu kỳ có chọn lọc bằng âm vị & hợp nhất Dual-ASR theo Slide
+  evaluation.py       # Chỉ số P@K, Recall@K, NDCG@K, MAP@K, TER, WWER và Over-correction
   services.py         # Chọn corpus, xếp hạng, provenance và cache
 ```
 

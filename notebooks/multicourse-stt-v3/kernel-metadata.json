@@ -1,0 +1,17 @@
+{
+  "id": "quyetlengoc/kltn-multicourse-stt-v3-20261201",
+  "title": "KLTN MultiCourse STT V3 20261201",
+  "code_file": "multicourse-stt-v3.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "quyetlengoc/kltn-multicourse-audio-v3"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

@@ -1,6 +1,11 @@
 import type { Lecture, Quiz } from "@/models/types";
 export type WorkspaceTab =
-  "dashboard" | "lectures" | "review" | "published" | "recordings";
+  | "dashboard"
+  | "lectures"
+  | "meeting_audio"
+  | "review"
+  | "published"
+  | "recordings";
 export type DetailSection = "transcript" | "quiz";
 export type WorkspaceLocation = {
   view: WorkspaceTab;
@@ -23,6 +28,7 @@ export function readLocation(): WorkspaceLocation {
     view: [
       "dashboard",
       "lectures",
+      "meeting_audio",
       "review",
       "published",
       "recordings",

@@ -1,5 +1,38 @@
 # Nghiên cứu hiệu chỉnh STT có bằng chứng
 
+Cập nhật ngày 04/12/2026, giờ Việt Nam. Đã hoàn tất xác nhận người thật cho toàn bộ **30 đoạn audio phân tầng V3 (`818,8s`)** trên cả **3 môn học độc lập** (`Giải tích 1`, `DSA`, `Đại số tuyến tính`), nâng tổng dữ liệu đánh giá có nhãn chuẩn lên **37 đoạn (`1.209,8 giây` > 20 phút)**, bổ sung bộ **Chuẩn hóa Đối xứng Ký hiệu Toán & Lời đọc (`canonicalize_spoken_math`)** và khóa kết quả `Dev` vs `Held-out Test`:
+- **Bộ 30 đoạn V3 Đa môn (`818,8s`, Pause-VAD + Beam=5):** Mô hình hợp nhất tự chủ `Whisper-turbo + PhoWhisper + Slide + Offline XLM-RoBERTa MLM` đạt **`Macro WER = 19,30%`** (`Micro WER = 19,39%`), **`Macro WWER = 22,62%`**, **`Macro TER = 49,68%`** (tốt hơn toàn bộ các mô hình đơn lẻ); riêng trên **22 đoạn `Held-out Test` khóa cứng** đạt **`Macro WER = 20,31%`**, **`Macro WWER = 23,37%`**, **`Macro TER = 46,66%`** (hạ `TER` môn Đại số tuyến tính trên tập Test từ `45,10%` xuống **`37,25%`**; nhánh `PhoWhisper + Slide Fusion` hạ `WER` môn DSA trên tập Test từ `19,03%` xuống **`16,76%`** và `TER` từ `57,97%` xuống **`43,48%`**).
+- **Bộ 60s Pilot Dài (`360s` DSA + `31s` Giải tích):** Giảm `WER` DSA từ `36,57%` $\rightarrow$ **`32,75%`**, `WWER` `38,13%` $\rightarrow$ **`31,60%`**, `TER` `57,98%` $\rightarrow$ **`28,57%` (`-50,7%` tương đối)**. Xem chi tiết tại [REVIEW_AND_STT_PILOT.md](REVIEW_AND_STT_PILOT.md).
+
+Cập nhật ngày 02/12/2026, giờ Việt Nam. Đã mở rộng thực nghiệm sang **3 môn học độc lập** (`Giải tích 1`, `DSA`, `Đại số tuyến tính` gồm 8 PDF chương `574` trang + `33` video bài giảng) và tích hợp tầng **Mô hình Ngôn ngữ Tự chủ Offline `XLM-RoBERTa Masked LM` (`mlm_reranker.py`, 0% phụ thuộc API bên ngoài)**:
+- **Trích xuất & Gán trọng số Slide đa môn (`weighting.py`):** Loại bỏ 100% nhiễu header/footer và slogan lặp xuyên tài liệu (`Noise Rate@30 = 0%` trên cả 3 môn: DSA `11.852` ứng viên, Giải tích `1.573` ứng viên, Đại số tuyến tính `13.120` ứng viên).
+- **Hậu kiểm Ngữ cảnh `Slide Fusion + Offline XLM-RoBERTa MLM` (`correction.py` + `mlm_reranker.py`):**
+  - Trên **DSA (`360s`):** `WER` giảm từ `36,57%` $\rightarrow$ **32,65%**, `WWER` giảm từ `38,13%` $\rightarrow$ **31,52%**, `TER` giảm một nửa từ `57,98%` $\rightarrow$ **28,57%** (`Term Recall = 71,43%`), `Over-correction = 0/21 (0%)`.
+  - Trên **Giải tích 1 (`31s`):** `WER` giảm từ `37,59%` $\rightarrow$ **33,08%**, `WWER` giảm từ `37,68%` $\rightarrow$ **27,98%**, `TER` giảm từ `57,89%` $\rightarrow$ **26,32%**.
+  - Trung bình đều hai môn đã xác nhận (`Macro-Average`): `WER = 32,86%`, `WWER = 29,75%`, `TER = 27,44%`.
+  - Đã hoàn tất suy luận mù 4 mô hình ASR trên GPU Kaggle (`quyetlengoc/kltn-multicourse-stt-v3-20261201`) cho **30 đoạn audio phân tầng mới (`818,8s`)** của cả 3 môn và xuất công cụ xác nhận nhanh `artifacts/benchmark-v3/ANNOTATION_STUDIO.html`.
+
+Cập nhật ngày 01/12/2026, giờ Việt Nam. Đã hoàn tất thực nghiệm cải thiện chỉ số
+v2 trên cả hai nhánh:
+- **Nhánh Trọng số Text Slide v2 (`weighting.py`):** Bổ sung ranh giới ngoặc/toán,
+  tự động rút cặp song ngữ, triệt tiêu cụm con C-Value và hợp nhất RRF (`weighted_hybrid`),
+  đưa `Noise Rate@30` về **0%**, nâng `Precision@30` lên **33,33%** và `NDCG@30` lên **0,3212**.
+- **Nhánh Cải thiện STT & Hiệu chỉnh theo Slide (`correction.py`, GPU T4 `kltn-dsa-stt-v2-improvement-20261201`):**
+  Pause-VAD + Beam Search giúp `Whisper-large-v3-turbo` giảm `WER` từ `46,27%` xuống **39,12%**
+  (`TER` giảm xuống **34,45%** khi thêm khớp âm vị Slide). Mô hình hợp nhất có kiểm soát
+  `PhoWhisper-medium + Whisper-turbo (VAD) + Slide Fusion` giảm `WER` từ `36,57%` xuống **33,73%**,
+  `WWER` từ `38,13%` xuống **33,46%**, và `TER` từ `57,98%` xuống **36,97%** (giảm **36,2%** lỗi
+  thuật ngữ) với **0% sửa nhầm (`Over-correction = 0/16`)**. Xem chi tiết tại
+  [REVIEW_AND_STT_PILOT.md](REVIEW_AND_STT_PILOT.md) và [TERMINOLOGY_EXTRACTION.md](TERMINOLOGY_EXTRACTION.md).
+
+Cập nhật ngày 17/11/2026, giờ Việt Nam. Đã hoàn tất xác nhận reference cho 6 đoạn
+audio pilot DSA (`360 giây`), bổ sung cơ chế nhận diện trọng số Text cho Slide
+(`weighting.py`), bộ chỉ số đo (`evaluation.py`: `P@K`, `NDCG@K`, `TER`, `WWER`)
+và chạy benchmark 4 mô hình STT (`PhoWhisper-base`, `PhoWhisper-medium`,
+`Whisper-small`, `Whisper-large-v3-turbo`) trên GPU Tesla T4 Kaggle. Xem chi tiết
+tại [TERMINOLOGY_EXTRACTION.md](TERMINOLOGY_EXTRACTION.md) và
+[REVIEW_AND_STT_PILOT.md](REVIEW_AND_STT_PILOT.md).
+
 Cập nhật ngày 10/11/2026, giờ Việt Nam. Đã có công cụ tiền xử lý, review tài
 liệu, chuẩn bị reference audio và so sánh ứng viên thuật ngữ. Chất lượng
 correction sẽ được đánh giá sau khi có reference và nhãn review.

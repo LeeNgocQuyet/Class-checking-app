@@ -15,12 +15,14 @@ import {
   HardDrive,
   Search,
   ArrowLeft,
+  AudioWaveform,
 } from "lucide-react";
 import { vi } from "@/content/vi";
 import { labels, time } from "@/lib/presentation";
 import { allowNavigation } from "@/lib/navigation";
 import Capture from "@/features/lecture/Capture";
 import { SavedRecordingsView } from "@/features/lecture/SavedRecordingsView";
+import { MeetingAudioStudio } from "@/features/meeting-audio/MeetingAudioStudio";
 import Review from "@/features/quiz/Review";
 import ProcessingError from "@/features/lecture/ProcessingError";
 import { PortalView } from "@/features/portal/PortalView";
@@ -46,6 +48,7 @@ export function WorkspaceView({
   const nav = [
     { id: "dashboard", icon: LayoutDashboard, label: vi.ui.overview },
     { id: "lectures", icon: BookOpen, label: vi.ui.lectures },
+    { id: "meeting_audio", icon: AudioWaveform, label: vi.ui.meetingAudio },
     { id: "review", icon: ListChecks, label: vi.ui.review },
     { id: "published", icon: CheckCircle2, label: vi.ui.published },
     { id: "recordings", icon: HardDrive, label: vi.ui.recordings },
@@ -67,6 +70,7 @@ export function WorkspaceView({
   const headings = {
     dashboard: vi.ui.welcome,
     lectures: vi.home.lecturesTitle,
+    meeting_audio: vi.ui.meetingAudioHeading,
     review: vi.home.pendingTitle,
     published: vi.ui.published,
     recordings: vi.ui.savedHeading,
@@ -180,14 +184,16 @@ export function WorkspaceView({
                 <p>
                   {view === "dashboard"
                     ? vi.ui.overviewHint
-                    : view === "published"
-                      ? vi.ui.publishedHint
-                      : view === "recordings"
-                        ? vi.ui.savedHint
-                        : vi.home.listDescription}
+                    : view === "meeting_audio"
+                      ? vi.ui.meetingAudioHint
+                      : view === "published"
+                        ? vi.ui.publishedHint
+                        : view === "recordings"
+                          ? vi.ui.savedHint
+                          : vi.home.listDescription}
                 </p>
               </div>
-              {view !== "published" && (
+              {view !== "published" && view !== "meeting_audio" && (
                 <button
                   className="primary"
                   onClick={() => vm.openModal("upload")}
@@ -198,7 +204,9 @@ export function WorkspaceView({
               )}
             </div>
           )}
-          {view === "published" ? (
+          {view === "meeting_audio" ? (
+            <MeetingAudioStudio />
+          ) : view === "published" ? (
             <PortalView vm={portal} embedded />
           ) : view === "recordings" ? (
             <SavedRecordingsView vm={vm.savedRecordings} disabled={locked} />

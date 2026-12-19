@@ -184,3 +184,82 @@ def test_keybert_window_pooling_covers_long_input_and_single_document():
     ranker.encoder, ranker.model, ranker.load_seconds = FixtureEncoder(), FixtureModel(), 0.0
     scores, runtime = ranker.rank(['Explicit source fixture'], ['explicit source'])
     assert scores[0].unit_scores == {0: 0.5} and runtime['token_windows'] == 3
+
+
+def test_slide_weighting_penalizes_cross_line_and_discourse_noise_while_boosting_titles():
+    from app.terminology.weighting import apply_weights_to_scores, compute_term_weights
+    units = []
+    for page in range(1, 5):
+        raw = f'Sorting {page}\r\nSắp xếp trộn (Merge Sort)\r\nVí dụ tiếp theo\r\npublic static void sort(Comparable[] a)\r\nr t e x'
+        text = f'Sorting {page} Sắp xếp trộn (Merge Sort) Ví dụ tiếp theo public static void sort(Comparable[] a) r t e x'
+        units.append({
+            'request_key': 'req-1',
+            'source': {'kind': 'pdf', 'file': 'slides.pdf'},
+            'score_index': page - 1,
+            'unit': {'raw_text': raw, 'text': text, 'page': page, 'section_path': []},
+        })
+    candidates = ['merge sort', 'sorting sắp', 'ví dụ tiếp', 'public static void sort', 'r t e x']
+    weights = compute_term_weights(units, candidates)
+    assert weights['merge sort'].in_bilingual_def
+    assert weights['merge sort'].noise_category is None
+    assert weights['sorting sắp'].noise_category == 'cross_line_artifact'
+    assert weights['ví dụ tiếp'].noise_category == 'slide_discourse'
+    assert weights['public static void sort'].noise_category == 'code_syntax'
+    assert weights['r t e x'].noise_category == 'single_char_trace'
+    assert weights['merge sort'].total_weight > 1.2
+    assert weights['sorting sắp'].total_weight < 0.25
+    assert weights['ví dụ tiếp'].total_weight < 0.25
+
+    raw_scores = [CandidateScores(c, {0: 1.0}) for c in candidates]
+    weighted = {row.term: row.unit_scores[0] for row in apply_weights_to_scores(raw_scores, weights)}
+    assert weighted['merge sort'] > weighted['ví dụ tiếp'] * 5
+
+
+def test_bm25_and_evaluation_metrics_compute_expected_values():
+    pytest.importorskip('sklearn')
+    from app.terminology.evaluation import (
+        canonicalize_reference_text,
+        compute_ranking_metrics_at_k,
+        extract_spoken_relevance,
+        measure_asr_with_terms,
+    )
+    from app.terminology.weighting import Bm25Ranker, compute_term_weights
+
+    texts = [
+        'Merge sort uses an auxiliary array and insertion sort for small subarrays.',
+        'Binary search trees maintain symmetric order for min, max, floor and ceiling.',
+    ]
+    candidates = ['merge sort', 'insertion sort', 'binary search trees', 'symmetric order', 'ví dụ tiếp']
+    bm25 = Bm25Ranker()
+    scores, meta = bm25.rank(texts, candidates)
+    assert meta['units'] == 2 and {s.term for s in scores} >= {'merge sort', 'insertion sort'}
+
+    units = [
+        {'request_key': 'r1', 'source': {'kind': 'pdf'}, 'score_index': 0,
+         'unit': {'raw_text': texts[0], 'text': texts[0], 'page': 1, 'section_path': []}},
+        {'request_key': 'r1', 'source': {'kind': 'pdf'}, 'score_index': 1,
+         'unit': {'raw_text': texts[1], 'text': texts[1], 'page': 2, 'section_path': []}},
+    ]
+    weights = compute_term_weights(units, candidates)
+    refs = ['dùng cái key searchtion sort cho các mảng bé và tính chất symmetric order']
+    canon = canonicalize_reference_text(refs[0])
+    assert 'insertion sort' in canon
+
+    rel = extract_spoken_relevance(refs, candidates, weights)
+    assert 'insertion sort' in rel and 'symmetric order' in rel
+
+    metrics = compute_ranking_metrics_at_k(
+        ['insertion sort', 'symmetric order', 'merge sort', 'binary search trees', 'ví dụ tiếp'],
+        weights, rel, k_values=[2, 5]
+    )
+    assert metrics['k=2']['precision_at_k'] == 1.0
+    assert metrics['k=2']['ndcg_at_k'] > 0.8
+
+    asr_eval = measure_asr_with_terms(
+        canon,
+        'dùng cái insertion sort cho các mảng bé và tính chất đối xứng',
+        {'insertion sort': 1.5, 'symmetric order': 1.5},
+    )
+    assert asr_eval['ter'] == 0.5 and asr_eval['term_recall'] == 0.5
+    assert asr_eval['wwer'] >= asr_eval['wer']
+

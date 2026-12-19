@@ -12,16 +12,30 @@ from .config import Settings
 from .errors import AppError
 from .bootstrap import build
 from .uploads import UploadService, UploadManifest, CHUNK_SIZE
+from .meeting_audio.service import MeetingAudioService, MAX_AUDIO_BYTES
+from .meeting_audio.domain import EnhancementMode
 
 settings = Settings.load()
 DATA = settings.data_dir
 repo, lectures, quizzes, portal, jobs = build(settings)
 uploads = UploadService(jobs)
+meeting_audio = MeetingAudioService()
 
 
 class LoginInput(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
+
+
+class MeetingMonitorChunkInput(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    pcm16k_b64: str = Field(min_length=4, max_length=1_500_000)
+
+
+class MeetingDemoSampleInput(BaseModel):
+    sample_key: str = Field(min_length=1, max_length=64)
+    mode: EnhancementMode = 'zipenhancer_plus_agc'
+    run_asr: bool = True
 
 
 def current_user(lectureflow_session: str | None = Cookie(default=None, alias=COOKIE_NAME)):
@@ -190,3 +204,62 @@ def receive(payload: dict, x_portal_token: str = Header('')):
 @app.get('/api/demo-portal/quizzes')
 def portal_list(user: dict = Depends(current_user)):
     return AuthService(repo).visible(user, 'portal')
+
+
+@app.get('/api/meeting-audio/status')
+def meeting_audio_status(user: dict = Depends(current_user)):
+    return meeting_audio.status()
+
+
+@app.get('/api/meeting-audio/benchmark')
+def meeting_audio_benchmark(user: dict = Depends(current_user)):
+    return meeting_audio.benchmark_summary()
+
+
+@app.post('/api/meeting-audio/monitor')
+def meeting_audio_monitor(data: MeetingMonitorChunkInput, user: dict = Depends(write_user)):
+    return meeting_audio.monitor_chunk(data.session_id, data.pcm16k_b64)
+
+
+@app.post('/api/meeting-audio/monitor/{session_id}/reset')
+def meeting_audio_monitor_reset(session_id: str, user: dict = Depends(write_user)):
+    return meeting_audio.reset_monitor(session_id)
+
+
+@app.post('/api/meeting-audio/process')
+async def meeting_audio_process(
+    file: UploadFile = File(...),
+    mode: EnhancementMode = Form('zipenhancer_plus_agc'),
+    run_asr: bool = Form(True),
+    save_recording: bool = Form(False),
+    source_kind: str = Form('upload'),
+    user: dict = Depends(write_user),
+):
+    raw = bytearray()
+    try:
+        while chunk := await file.read(1024 * 1024):
+            if len(raw) + len(chunk) > MAX_AUDIO_BYTES:
+                raise AppError('INVALID_AUDIO', 'Tệp âm thanh vượt quá giới hạn 50 MB.', status=413)
+            raw.extend(chunk)
+    finally:
+        await file.close()
+    kind = 'live_mic' if source_kind == 'live_mic' else 'upload'
+    return await run_in_threadpool(
+        meeting_audio.process_wav_bytes,
+        bytes(raw),
+        mode,
+        file.filename or 'meeting.wav',
+        run_asr,
+        save_recording,
+        kind,
+    )
+
+
+@app.post('/api/meeting-audio/demo-sample')
+async def meeting_audio_demo_sample(data: MeetingDemoSampleInput, user: dict = Depends(write_user)):
+    return await run_in_threadpool(
+        meeting_audio.process_demo_sample,
+        data.sample_key,
+        data.mode,
+        data.run_asr,
+    )
