@@ -107,10 +107,6 @@ export function WorkspaceView({
             </button>
           ))}
         </nav>
-        <div className="sidebar-note">
-          <strong>{vi.home.sidebarHelp}</strong>
-          <p>{vi.home.sidebarDecision}</p>
-        </div>
         <div className="profile">
           <div className="avatar">{user.email.slice(0, 2).toUpperCase()}</div>
           <div className="profile-info">
