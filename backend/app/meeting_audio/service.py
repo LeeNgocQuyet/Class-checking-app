@@ -7,6 +7,7 @@ validation, and workflow logic live here.
 from __future__ import annotations
 
 import base64
+import gc
 import io
 import json
 from math import gcd
@@ -298,6 +299,9 @@ class MeetingAudioService:
             return round(float(np.median([w.noise_floor_dbfs for w in diag.timeline])), 2)
 
         elapsed = round(time.perf_counter() - t0, 3)
+        raw_b64 = _encode_wav_b64(pcm_16k)
+        enh_b64 = _encode_wav_b64(enhanced)
+        gc.collect()
         return {
             'filename': Path(filename or 'meeting.wav').name,
             'source_kind': source_kind,
@@ -323,8 +327,8 @@ class MeetingAudioService:
             'warnings': [w.__dict__ for w in diag_raw.warnings],
             'raw_transcript': raw_transcript,
             'enhanced_transcript': enhanced_transcript,
-            'raw_wav_b64': _encode_wav_b64(pcm_16k),
-            'enhanced_wav_b64': _encode_wav_b64(enhanced),
+            'raw_wav_b64': raw_b64,
+            'enhanced_wav_b64': enh_b64,
         }
 
     def process_demo_sample(
