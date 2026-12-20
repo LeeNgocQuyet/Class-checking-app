@@ -1,7 +1,39 @@
 import json
-from .domain import Segment, QuestionSet
+from .domain import Segment
 
 PROMPT_VERSION = 'grounded-mcq-v2'
+
+# Compact structural JSON schema for Gemini structured output (avoids overly complex
+# minLength/maxLength/maxItems FSM states rejected by Gemini 3.x; full bounds validation
+# is still enforced server-side by Pydantic QuestionSet.model_validate).
+QUIZ_RESPONSE_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'questions': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'question': {'type': 'string'},
+                    'options': {'type': 'array', 'items': {'type': 'string'}},
+                    'correct_index': {'type': 'integer'},
+                    'explanation': {'type': 'string'},
+                    'difficulty': {'type': 'string', 'enum': ['easy', 'medium', 'hard']},
+                    'source_ids': {'type': 'array', 'items': {'type': 'string'}},
+                },
+                'required': [
+                    'question',
+                    'options',
+                    'correct_index',
+                    'explanation',
+                    'difficulty',
+                    'source_ids',
+                ],
+            },
+        }
+    },
+    'required': ['questions'],
+}
 
 
 def payload(segments: list[Segment], count: int, output_tokens: int) -> dict:
@@ -14,7 +46,7 @@ def payload(segments: list[Segment], count: int, output_tokens: int) -> dict:
         'Trả JSON theo schema.\nTRANSCRIPT:\n' +
         json.dumps([s.model_dump() for s in segments], ensure_ascii=False))
     return {'contents': [{'parts': [{'text': prompt}]}], 'generationConfig': {
-        'responseMimeType': 'application/json', 'responseJsonSchema': QuestionSet.model_json_schema(),
+        'responseMimeType': 'application/json', 'responseJsonSchema': QUIZ_RESPONSE_SCHEMA,
         'maxOutputTokens': output_tokens}}
 
 
