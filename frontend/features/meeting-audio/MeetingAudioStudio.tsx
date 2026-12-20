@@ -5,16 +5,13 @@ import {
   AlertTriangle,
   AudioWaveform,
   CheckCircle2,
-  ChevronDown,
   LoaderCircle,
   Mic,
   Square,
   Upload,
-  Volume2,
 } from "lucide-react";
 import {
   meetingAudioModel,
-  type BenchmarkSummary,
   type EnhancementMode,
   type LiveMonitorMetrics,
   type MeetingAudioStatus,
@@ -85,7 +82,6 @@ const pct = (v: number) => `${(v * 100).toFixed(2).replace(".", ",")}%`;
 
 export function MeetingAudioStudio() {
   const [status, setStatus] = useState<MeetingAudioStatus | null>(null);
-  const [benchmark, setBenchmark] = useState<BenchmarkSummary | null>(null);
   const [mode, setMode] = useState<EnhancementMode>("zipenhancer_plus_agc");
   const [runAsr, setRunAsr] = useState(true);
 
@@ -123,12 +119,6 @@ export function MeetingAudioStudio() {
       .catch((err: Error) => {
         if (active) setError(err.message || "Không tải được trạng thái xử lý âm thanh.");
       });
-    meetingAudioModel
-      .benchmark()
-      .then((bm) => {
-        if (active) setBenchmark(bm);
-      })
-      .catch(() => {});
     return () => {
       active = false;
       stopStreamsOnly();
@@ -313,23 +303,6 @@ export function MeetingAudioStudio() {
       setResult(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể xử lý tệp WAV.");
-    } finally {
-      setProcessing(false);
-    }
-  }
-
-  async function handleRunReferenceSample(sampleKey: string) {
-    setProcessing(true);
-    setError("");
-    try {
-      const res = await meetingAudioModel.processDemoSample(
-        sampleKey,
-        mode,
-        runAsr,
-      );
-      setResult(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể chạy bản thu chuẩn.");
     } finally {
       setProcessing(false);
     }
@@ -663,140 +636,6 @@ export function MeetingAudioStudio() {
             </div>
           </div>
         </section>
-      )}
-
-      {/* Collapsed-by-default Evaluation & Reference Drawer (clean production surface) */}
-      {(benchmark?.available || (status?.demo_samples?.length ?? 0) > 0) && (
-        <details className="panel">
-          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-[var(--muted)]">
-            <span>Thông tin đánh giá &amp; bản thu kiểm chuẩn hệ thống</span>
-            <ChevronDown size={16} />
-          </summary>
-
-          <div className="mt-4 space-y-4 border-t border-[var(--line)] pt-4">
-            {(status?.demo_samples?.length ?? 0) > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-                  Bản thu kiểm chuẩn nhanh
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {status?.demo_samples.map((s) => (
-                    <button
-                      key={s.key}
-                      disabled={processing || recording}
-                      title={s.description}
-                      onClick={() => void handleRunReferenceSample(s.key)}
-                    >
-                      <Volume2 size={15} />
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {benchmark?.available &&
-              benchmark.corpus &&
-              benchmark.distances &&
-              benchmark.per_distance && (
-                <div className="space-y-3 overflow-x-auto">
-                  <p className="text-xs text-[var(--muted)]">
-                    Đánh giá trên {benchmark.corpus.utterances_count} câu{" "}
-                    {benchmark.corpus.source} (Baseline sạch: Offline WER{" "}
-                    {pct(benchmark.corpus.clean_baseline_offline_wer)}) và{" "}
-                    {benchmark.meeting_multiturn?.sessions_count ?? 5} phiên họp
-                    gần–xa (SNR{" "}
-                    {fmt(benchmark.meeting_multiturn?.raw_mean_snr_db ?? 0, 1)} →{" "}
-                    {fmt(
-                      benchmark.meeting_multiturn?.enhanced_mean_snr_db ?? 0,
-                      1,
-                    )}{" "}
-                    dB, Recall cảnh báo{" "}
-                    {pct(
-                      benchmark.meeting_multiturn?.warning_detector
-                        .window_recall ?? 0,
-                    )}
-                    , Báo sai im lặng{" "}
-                    {pct(
-                      benchmark.meeting_multiturn?.warning_detector
-                        .silence_false_alarm_rate ?? 0,
-                    )}
-                    ).
-                  </p>
-                  {benchmark.distances.map(([dk, dl]) => (
-                    <div key={dk}>
-                      <h3 className="mb-1 text-xs font-bold">{dl}</h3>
-                      <table className="w-full border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-[var(--paper)] text-left">
-                            <th className="border border-[var(--line)] p-2">
-                              Cấu hình
-                            </th>
-                            <th className="border border-[var(--line)] p-2 text-right">
-                              Âm lượng
-                            </th>
-                            <th className="border border-[var(--line)] p-2 text-right">
-                              PESQ ↑
-                            </th>
-                            <th className="border border-[var(--line)] p-2 text-right">
-                              STOI ↑
-                            </th>
-                            <th className="border border-[var(--line)] p-2 text-right">
-                              SI-SDR ↑
-                            </th>
-                            <th className="border border-[var(--line)] p-2 text-right">
-                              Offline WER ↓
-                            </th>
-                            <th className="border border-[var(--line)] p-2 text-right">
-                              Streaming WER ↓
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(benchmark.modes ?? []).map(([mk]) => {
-                            const r = benchmark.per_distance?.[dk]?.[mk];
-                            if (!r) return null;
-                            return (
-                              <tr
-                                key={mk}
-                                className={
-                                  mk === "zipenhancer_plus_agc"
-                                    ? "bg-emerald-50 font-semibold"
-                                    : ""
-                                }
-                              >
-                                <td className="border border-[var(--line)] p-2">
-                                  {r.label}
-                                </td>
-                                <td className="border border-[var(--line)] p-2 text-right">
-                                  {fmt(r.active_speech_dbfs, 1)} dBFS
-                                </td>
-                                <td className="border border-[var(--line)] p-2 text-right">
-                                  {fmt(r.pesq_mos, 3)} ± {fmt(r.pesq_std, 2)}
-                                </td>
-                                <td className="border border-[var(--line)] p-2 text-right">
-                                  {fmt(r.stoi, 3)} ± {fmt(r.stoi_std, 2)}
-                                </td>
-                                <td className="border border-[var(--line)] p-2 text-right">
-                                  {fmt(r.si_sdr_db, 2)} dB
-                                </td>
-                                <td className="border border-[var(--line)] p-2 text-right">
-                                  {pct(r.zipformer_offline_wer)}
-                                </td>
-                                <td className="border border-[var(--line)] p-2 text-right">
-                                  {pct(r.zipformer_streaming_wer)}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  ))}
-                </div>
-              )}
-          </div>
-        </details>
       )}
     </div>
   );
