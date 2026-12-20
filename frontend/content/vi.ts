@@ -102,7 +102,8 @@ export const vi = {
     login: "Đăng nhập",
     loggingIn: "Đang đăng nhập…",
     loginTitle: "Chào mừng trở lại",
-    loginHint: "Đăng nhập để quản lý bài giảng và bộ câu hỏi của bạn.",
+    loginHint:
+      "Đăng nhập để giám sát âm thanh, phiên âm cuộc họp và quản lý bài giảng của bạn.",
     accountHelp:
       "Tài khoản do người quản trị cấp. Liên hệ người quản trị nếu bạn cần hỗ trợ truy cập.",
     checkingSession: "Đang kiểm tra phiên đăng nhập…",
