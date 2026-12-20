@@ -48,7 +48,7 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-layout">
-        <a className="brand" href="/" aria-label="LectureFlow">
+        <a className="brand" href="/" aria-label="ClearMeet">
           <span className="brand-icon">
             <BookOpen size={24} />
           </span>

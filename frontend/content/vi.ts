@@ -83,7 +83,7 @@ export const vi = {
     closeHint:
       "Đóng bộ câu hỏi chỉ cập nhật trạng thái nội bộ, chưa đóng bài trên hệ thống khác.",
     closeConfirm:
-      "Đóng bộ câu hỏi này trong LectureFlow? Thao tác chưa đồng bộ đóng sang hệ thống khác.",
+      "Đóng bộ câu hỏi này trong ClearMeet? Thao tác chưa đồng bộ đóng sang hệ thống khác.",
     expandAll: "Mở tất cả câu",
     collapseAll: "Thu gọn tất cả",
     questionNav: "Đi tới câu hỏi",
@@ -117,7 +117,7 @@ export const vi = {
     unavailable:
       "Trình duyệt chưa hỗ trợ lưu bản ghi tại địa chỉ này. Hãy mở bằng Chrome qua HTTPS hoặc tải file có sẵn.",
     blocked:
-      "Không mở được kho bản ghi. Hãy đóng các tab LectureFlow cũ rồi thử lại.",
+      "Không mở được kho bản ghi. Hãy đóng các tab ClearMeet cũ rồi thử lại.",
     locksUnavailable:
       "Chưa bảo vệ được bản ghi giữa các tab. Hãy dùng Chrome qua HTTPS hoặc tải file có sẵn.",
     inUse:
@@ -173,8 +173,8 @@ export const vi = {
       "Đã dừng chờ tải lên. Nhấn tải lại để tiếp tục; nếu server đã nhận đủ, bài giảng sẽ xuất hiện trong danh sách.",
   },
   common: {
-    brandName: "lecture",
-    brandSuffix: "flow",
+    brandName: "Clear",
+    brandSuffix: "Meet",
     workspace: "Không gian giảng dạy",
     loading: "Đang tải…",
   },
@@ -257,7 +257,7 @@ export const vi = {
     gemini: "Gemini · Câu hỏi",
     aiStatusHint:
       "Trạng thái cấu hình chưa xác nhận dịch vụ đang khả dụng. Nếu xử lý thất bại, hệ thống sẽ hiển thị hướng dẫn thử lại.",
-    footerBrand: "LECTUREFLOW",
+    footerBrand: "CLEARMEET",
     footerDescription: "Đồng hành cùng giảng viên, từ nội dung đến đánh giá.",
     footerVersion: "Không gian giảng dạy",
     modalEyebrow: "THÊM NỘI DUNG",
@@ -312,7 +312,7 @@ export const vi = {
     idLabel: "ID:",
   },
   metadata: {
-    title: "LectureFlow · Không gian giảng dạy",
+    title: "ClearMeet · Giám sát Âm thanh & Phiên âm Cuộc họp",
     description: "Từ nội dung bài giảng đến câu hỏi đánh giá có nguồn.",
   },
   capture: {

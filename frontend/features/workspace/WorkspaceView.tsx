@@ -82,7 +82,7 @@ export function WorkspaceView({
         <button
           className="brand brand-button"
           onClick={() => vm.navigate("dashboard")}
-          aria-label="LectureFlow"
+          aria-label="ClearMeet"
         >
           <span className="brand-icon">
             <BookOpen size={22} />
@@ -204,7 +204,7 @@ export function WorkspaceView({
           {!vm.selected && (
             <div className="page-heading">
               <div>
-                <div className="eyebrow">LECTUREFLOW</div>
+                <div className="eyebrow">CLEARMEET</div>
                 <h1>{headings[view]}</h1>
                 <p>
                   {view === "dashboard"
