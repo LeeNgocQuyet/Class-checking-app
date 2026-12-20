@@ -175,6 +175,9 @@ class ZipEnhancerOnnxEnhancer:
 
         sess_opts = ort.SessionOptions()
         sess_opts.intra_op_num_threads = num_threads
+        sess_opts.inter_op_num_threads = 1
+        sess_opts.enable_cpu_mem_arena = False
+        sess_opts.enable_mem_pattern = False
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self.session = ort.InferenceSession(
             str((checkpoint_dir / 'zipenhancer.onnx').resolve()),
