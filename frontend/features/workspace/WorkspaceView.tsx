@@ -16,7 +16,6 @@ import {
   Search,
   ArrowLeft,
   AudioWaveform,
-  Mic,
 } from "lucide-react";
 import { vi } from "@/content/vi";
 import { labels, time } from "@/lib/presentation";
@@ -149,16 +148,6 @@ export function WorkspaceView({
             )}
           </div>
           <div className="topbar-actions">
-            {view !== "meeting_audio" && (
-              <button
-                type="button"
-                className="topbar-quick-btn"
-                onClick={() => vm.navigate("meeting_audio")}
-              >
-                <Mic size={14} />
-                <span>Ghi âm phòng họp</span>
-              </button>
-            )}
             <span
               className={`status-indicator ${
                 vm.connectionError
