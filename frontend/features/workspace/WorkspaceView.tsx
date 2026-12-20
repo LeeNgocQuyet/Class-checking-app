@@ -732,7 +732,6 @@ export function WorkspaceView({
           )}
           <footer>
             {vi.home.footerBrand}
-            <span>{vi.home.footerDescription}</span>
           </footer>
         </main>
       </div>
