@@ -21,6 +21,7 @@ class StreamingVolumeMonitor:
         window_ms: int = 250,
         initial_noise_dbfs: float = -45.0,
         default_near_ref_dbfs: float = -18.5,
+        adaptive_mic_calibration: bool = False,
     ):
         self.sample_rate = sample_rate
         self.window_samples = int(round(sample_rate * window_ms / 1000.0))
@@ -30,15 +31,17 @@ class StreamingVolumeMonitor:
         self._band_noise_energy = self._broad_noise_energy * 0.22
         self._near_speech_history: list[float] = []
         self.default_near_ref_dbfs = default_near_ref_dbfs
+        self.adaptive_mic_calibration = adaptive_mic_calibration
         self._cursor_s = 0.0
         self._initialized_floor = False
 
     @property
     def near_speaker_ref_dbfs(self) -> float:
-        if len(self._near_speech_history) >= 2:
+        min_ref = -34.0 if self.adaptive_mic_calibration else -24.0
+        if len(self._near_speech_history) >= (1 if self.adaptive_mic_calibration else 2):
             est = float(np.percentile(self._near_speech_history[-80:], 85))
-            return float(np.clip(est, -24.0, -13.0))
-        return self.default_near_ref_dbfs
+            return float(np.clip(est, min_ref, -13.0))
+        return -28.0 if self.adaptive_mic_calibration else self.default_near_ref_dbfs
 
     def process_window(self, chunk: np.ndarray, start_s: float | None = None) -> AcousticWindowMetrics:
         x = np.asarray(chunk, dtype=np.float64)
@@ -133,20 +136,26 @@ class StreamingVolumeMonitor:
         snr_db = speech_dbfs - self.noise_floor_dbfs
 
         # Update near-speaker reference only on clear, strong speech turns
-        if snr_db >= 13.0 and speech_dbfs >= -27.0:
+        min_calib_db = -36.0 if self.adaptive_mic_calibration else -27.0
+        if snr_db >= 13.0 and speech_dbfs >= min_calib_db:
             self._near_speech_history.append(speech_dbfs)
 
         ref_db = self.near_speaker_ref_dbfs
         rel_drop = max(0.0, ref_db - speech_dbfs)
 
-        if speech_dbfs < -34.0 or rel_drop >= 15.5 or snr_db < 6.5:
+        crit_db = -44.0 if self.adaptive_mic_calibration else -34.0
+        warn_db = -38.0 if self.adaptive_mic_calibration else -26.5
+        crit_drop = 14.0 if self.adaptive_mic_calibration else 15.5
+        warn_drop = 8.0 if self.adaptive_mic_calibration else 8.5
+
+        if speech_dbfs < crit_db or rel_drop >= crit_drop or snr_db < 6.5:
             severity: WarningSeverity = 'critical'
             far_tag = ' & suy hao âm cao (ở xa micro)' if hf_ratio < 0.085 else ''
             reason = (
                 f'Nói quá nhỏ / ở xa micro ({speech_dbfs:.1f} dBFS, tụt {rel_drop:.1f} dB so với người gần, '
                 f'SNR {snr_db:.1f} dB{far_tag}) — nguy cơ mất chữ cao!'
             )
-        elif speech_dbfs < -26.5 or rel_drop >= 8.5 or snr_db < 11.5:
+        elif speech_dbfs < warn_db or rel_drop >= warn_drop or snr_db < 11.5:
             severity = 'warning'
             reason = (
                 f'Âm lượng hơi nhỏ / ngồi cách micro ({speech_dbfs:.1f} dBFS, tụt {rel_drop:.1f} dB, '

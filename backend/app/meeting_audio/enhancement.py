@@ -247,13 +247,13 @@ class ZipEnhancerOnnxEnhancer:
             return x.copy()
 
         # ZipEnhancer ONNX accepts up to T=961 frames (6.0s) in a single pass.
-        max_single = SAMPLE_RATE * 4  # 4.0s = 641 frames
+        max_single = int(SAMPLE_RATE * 5.5)  # 5.5s = 881 frames
         if n <= max_single:
             return np.clip(self._enhance_block(x), -0.99, 0.99).astype(np.float32)
 
-        # Official ModelScope-aligned 2.5s chunking with 0.5s raised-cosine overlap-add
-        chunk_len = int(SAMPLE_RATE * 2.5)
-        overlap = int(SAMPLE_RATE * 0.5)
+        # Efficient 5.0s chunking with 0.25s raised-cosine overlap-add (halves ONNX graph calls on CPU)
+        chunk_len = int(SAMPLE_RATE * 5.0)
+        overlap = int(SAMPLE_RATE * 0.25)
         stride = chunk_len - overlap
         fade_in = (0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, overlap, dtype=np.float32)))
         fade_out = 1.0 - fade_in

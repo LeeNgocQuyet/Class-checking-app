@@ -10,6 +10,7 @@ import base64
 import io
 import json
 from math import gcd
+import os
 from pathlib import Path
 import threading
 import time
@@ -60,12 +61,12 @@ def _encode_wav_b64(pcm: np.ndarray, sr: int = SAMPLE_RATE) -> str:
 class MeetingAudioService:
     """Thread-safe lazy-loading service for meeting audio diagnostics, enhancement, and offline ASR."""
 
-    def __init__(self, project_root: Path | None = None, num_threads: int = 4):
+    def __init__(self, project_root: Path | None = None, num_threads: int | None = None):
         self.root = project_root or Path(__file__).resolve().parents[3]
         self.models_dir = self.root / 'artifacts' / 'models'
         self.benchmark_dir = self.root / 'artifacts' / 'meeting-audio-benchmark'
         self.real_rec_dir = self.benchmark_dir / 'real-recordings'
-        self.num_threads = num_threads
+        self.num_threads = num_threads or min(4, max(1, os.cpu_count() or 2))
 
         self._model_lock = threading.Lock()
         self._monitor_lock = threading.Lock()
@@ -206,7 +207,10 @@ class MeetingAudioService:
                 if len(self._monitors) >= MAX_MONITOR_SESSIONS:
                     oldest_key = min(self._monitors.items(), key=lambda kv: kv[1][1])[0]
                     self._monitors.pop(oldest_key, None)
-                self._monitors[session_id] = (StreamingVolumeMonitor(sample_rate=SAMPLE_RATE), now)
+                self._monitors[session_id] = (
+                    StreamingVolumeMonitor(sample_rate=SAMPLE_RATE, adaptive_mic_calibration=True),
+                    now,
+                )
             monitor, _ = self._monitors[session_id]
             self._monitors[session_id] = (monitor, now)
             win = monitor.process_window(pcm)

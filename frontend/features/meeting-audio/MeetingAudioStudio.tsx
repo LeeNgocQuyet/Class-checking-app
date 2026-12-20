@@ -87,6 +87,7 @@ export function MeetingAudioStudio() {
 
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [processingElapsed, setProcessingElapsed] = useState(0);
   const [error, setError] = useState("");
   const [live, setLive] = useState<LiveMonitorMetrics | null>(null);
   const [bannerState, setBannerState] = useState<{
@@ -124,6 +125,18 @@ export function MeetingAudioStudio() {
       stopStreamsOnly();
     };
   }, []);
+
+  useEffect(() => {
+    if (!processing) {
+      setProcessingElapsed(0);
+      return;
+    }
+    const started = Date.now();
+    const id = window.setInterval(() => {
+      setProcessingElapsed(Math.floor((Date.now() - started) / 1000));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [processing]);
 
   function stopStreamsOnly() {
     if (timerRef.current !== null) {
@@ -521,9 +534,11 @@ export function MeetingAudioStudio() {
         <section className="panel flex items-center gap-3" role="status">
           <LoaderCircle size={20} className="spin text-[var(--green)]" />
           <div>
-            <strong>Đang xử lý âm thanh và nhận dạng tiếng nói...</strong>
+            <strong>
+              Đang xử lý âm thanh và nhận dạng tiếng nói... ({processingElapsed}s)
+            </strong>
             <p className="text-xs text-[var(--muted)]">
-              Hệ thống đang lọc nhiễu bằng ZipEnhancer ONNX và chuyển lời nói thành văn bản cục bộ.
+              Hệ thống đang lọc nhiễu bằng ZipEnhancer ONNX và chuyển lời nói thành văn bản cục bộ trên CPU.
             </p>
           </div>
         </section>
