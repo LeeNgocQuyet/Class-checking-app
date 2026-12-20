@@ -14,7 +14,7 @@ QUIZ_RESPONSE_SCHEMA = {
             'items': {
                 'type': 'object',
                 'properties': {
-                    'question': {'type': 'string'},
+                    'text': {'type': 'string'},
                     'options': {'type': 'array', 'items': {'type': 'string'}},
                     'correct_index': {'type': 'integer'},
                     'explanation': {'type': 'string'},
@@ -22,7 +22,7 @@ QUIZ_RESPONSE_SCHEMA = {
                     'source_ids': {'type': 'array', 'items': {'type': 'string'}},
                 },
                 'required': [
-                    'question',
+                    'text',
                     'options',
                     'correct_index',
                     'explanation',
