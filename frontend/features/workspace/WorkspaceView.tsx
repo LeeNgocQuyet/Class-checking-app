@@ -320,13 +320,6 @@ export function WorkspaceView({
                   </section>
                 ) : (
                   <>
-                    <button
-                      className="text-link detail-back"
-                      onClick={vm.backToLectures}
-                    >
-                      <ArrowLeft size={17} />
-                      {vi.home.backToLectures}
-                    </button>
                     <div
                       className="detail-tabs"
                       role="tablist"
@@ -430,8 +423,9 @@ export function WorkspaceView({
                               {lecture.progress || vi.processingError.queued}
                             </div>
                           )}
-                          {lecture.media_name && (
+                          {lecture.media_name && !vm.processingLecture && (
                             <audio
+                              key={`${lecture.id}-${lecture.status}`}
                               aria-label={vi.ui.transcript}
                               controls
                               preload="metadata"

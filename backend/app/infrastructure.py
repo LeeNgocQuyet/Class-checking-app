@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from pathlib import Path
 from threading import RLock
@@ -24,8 +25,10 @@ class MediaProcessor:
                 return target
             temporary = source.parent / 'playback.pending.m4a'
             try:
-                result = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-i', str(source),
-                    '-map', '0:a:0', '-vn', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', str(temporary)],
+                ffmpeg_bin = shutil.which('ffmpeg') or imageio_ffmpeg.get_ffmpeg_exe()
+                result = subprocess.run([ffmpeg_bin, '-nostdin', '-y', '-i', str(source),
+                    '-map', '0:a:0', '-vn', '-c:a', 'aac', '-b:a', '96k', '-ar', '44100', '-ac', '2',
+                    '-movflags', '+faststart', str(temporary)],
                     capture_output=True, timeout=300, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
                 if result.returncode or not temporary.is_file() or not temporary.stat().st_size:
                     raise ValueError('Không tạo được audio phát lại. File gốc vẫn được giữ nguyên.')
@@ -37,7 +40,8 @@ class MediaProcessor:
     def chunks(self, source: Path, *, output_dir: Path | None = None) -> list[Path]:
         folder = output_dir if output_dir is not None else source.parent / 'chunks' / file_digest(source)
         folder.mkdir(parents=True, exist_ok=True)
-        result = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-i', str(source),
+        ffmpeg_bin = shutil.which('ffmpeg') or imageio_ffmpeg.get_ffmpeg_exe()
+        result = subprocess.run([ffmpeg_bin, '-nostdin', '-y', '-i', str(source),
             '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
             '-f', 'segment', '-segment_time', '90', '-reset_timestamps', '1', str(folder / '%04d.wav')],
             capture_output=True, timeout=300, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
