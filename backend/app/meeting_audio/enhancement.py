@@ -249,14 +249,14 @@ class ZipEnhancerOnnxEnhancer:
         if n == 0:
             return x.copy()
 
-        # ZipEnhancer ONNX accepts up to T=961 frames (6.0s) in a single pass.
-        max_single = int(SAMPLE_RATE * 5.5)  # 5.5s = 881 frames
+        # ZipEnhancer has O(T^2) time-attention; keeping blocks <= 2.5s avoids quadratic slowdown & RAM spikes on 2-vCPU servers.
+        max_single = int(SAMPLE_RATE * 2.5)  # 2.5s = 401 frames
         if n <= max_single:
             return np.clip(self._enhance_block(x), -0.99, 0.99).astype(np.float32)
 
-        # Efficient 5.0s chunking with 0.25s raised-cosine overlap-add (halves ONNX graph calls on CPU)
-        chunk_len = int(SAMPLE_RATE * 5.0)
-        overlap = int(SAMPLE_RATE * 0.25)
+        # Compact 2.0s chunking with 0.2s raised-cosine overlap-add (6x smaller attention memory than 5.0s chunks)
+        chunk_len = int(SAMPLE_RATE * 2.0)
+        overlap = int(SAMPLE_RATE * 0.2)
         stride = chunk_len - overlap
         fade_in = (0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, overlap, dtype=np.float32)))
         fade_out = 1.0 - fade_in
