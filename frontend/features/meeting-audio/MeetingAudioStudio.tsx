@@ -93,6 +93,11 @@ export function MeetingAudioStudio() {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
   const [live, setLive] = useState<LiveMonitorMetrics | null>(null);
+  const [bannerState, setBannerState] = useState<{
+    severity: "ok" | "warning" | "critical";
+    text: string;
+    holdUntil: number;
+  } | null>(null);
   const [result, setResult] = useState<MeetingProcessResult | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
@@ -103,6 +108,10 @@ export function MeetingAudioStudio() {
   const pendingBufRef = useRef<Float32Array[]>([]);
   const timerRef = useRef<number | null>(null);
   const sessionIdRef = useRef<string>("");
+  const bannerHoldRef = useRef<{
+    severity: "ok" | "warning" | "critical";
+    holdUntil: number;
+  }>({ severity: "ok", holdUntil: 0 });
 
   useEffect(() => {
     let active = true;
@@ -144,6 +153,8 @@ export function MeetingAudioStudio() {
   async function startMic() {
     setError("");
     setLive(null);
+    setBannerState(null);
+    bannerHoldRef.current = { severity: "ok", holdUntil: 0 };
     if (!navigator.mediaDevices?.getUserMedia) {
       setError(
         "Trình duyệt chưa hỗ trợ thu micro ở địa chỉ này. Hãy mở ứng dụng qua HTTPS.",
@@ -194,7 +205,50 @@ export function MeetingAudioStudio() {
         }
         void meetingAudioModel
           .monitorChunk(sid, float32ToBase64(merged))
-          .then((metrics) => setLive(metrics))
+          .then((metrics) => {
+            setLive(metrics);
+            const now = Date.now();
+            const rank = { ok: 0, warning: 1, critical: 2 } as const;
+            const cur = bannerHoldRef.current;
+            const isHigherOrEqualAlert =
+              metrics.severity !== "ok" &&
+              rank[metrics.severity] >= rank[cur.severity];
+            const holdExpired = now >= cur.holdUntil;
+
+            if (isHigherOrEqualAlert) {
+              const nextHold = now + 2500;
+              bannerHoldRef.current = {
+                severity: metrics.severity,
+                holdUntil: nextHold,
+              };
+              setBannerState({
+                severity: metrics.severity,
+                text:
+                  metrics.alert_message ||
+                  (metrics.severity === "critical"
+                    ? "Cảnh báo nghiêm trọng: Giọng nói quá nhỏ hoặc ở xa micro."
+                    : "Cảnh báo: Âm lượng hơi nhỏ, hãy nói gần micro hơn."),
+                holdUntil: nextHold,
+              });
+            } else if (holdExpired) {
+              if (metrics.is_speech) {
+                const nextHold = now + 1200;
+                bannerHoldRef.current = { severity: "ok", holdUntil: nextHold };
+                setBannerState({
+                  severity: "ok",
+                  text: "Âm lượng giọng nói đạt chuẩn rõ nét.",
+                  holdUntil: nextHold,
+                });
+              } else {
+                bannerHoldRef.current = { severity: "ok", holdUntil: 0 };
+                setBannerState({
+                  severity: "ok",
+                  text: "Khoảng lặng phòng họp — tín hiệu nền ổn định.",
+                  holdUntil: 0,
+                });
+              }
+            }
+          })
           .catch(() => {});
       }, 250);
     } catch (err) {
@@ -286,10 +340,11 @@ export function MeetingAudioStudio() {
     ? Math.max(0, Math.min(100, ((live.rms_dbfs + 60) / 55) * 100))
     : 0;
 
+  const activeSeverity = bannerState?.severity ?? live?.severity ?? "ok";
   const bannerTone =
-    live?.severity === "critical"
+    activeSeverity === "critical"
       ? "border-rose-300 bg-rose-50 text-rose-800"
-      : live?.severity === "warning"
+      : activeSeverity === "warning"
         ? "border-amber-300 bg-amber-50 text-amber-900"
         : "border-emerald-300 bg-emerald-50 text-emerald-900";
 
@@ -439,18 +494,14 @@ export function MeetingAudioStudio() {
           className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-semibold ${bannerTone}`}
           role="status"
         >
-          {live?.severity === "ok" || !live ? (
+          {activeSeverity === "ok" ? (
             <CheckCircle2 size={18} />
           ) : (
             <AlertTriangle size={18} />
           )}
           <span>
-            {live
-              ? live.alert_message ||
-                (live.is_speech
-                  ? "Âm lượng giọng nói đạt chuẩn rõ nét."
-                  : "Khoảng lặng phòng họp — tín hiệu nền ổn định.")
-              : "Sẵn sàng giám sát micro phòng họp theo thời gian thực."}
+            {bannerState?.text ||
+              "Sẵn sàng giám sát micro phòng họp theo thời gian thực."}
           </span>
         </div>
       </section>
